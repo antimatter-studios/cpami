@@ -52,15 +52,14 @@ through the gateway, and the management key is also what callers of CPAMI's own
 API send. The one thing CPAMI stores is the OpenScale sign-in token, only after
 the owner approves it (see [OpenScale sign-in](#openscale-sign-in)).
 
-`cpami --version` prints `cpami <version> (<commit>, <build date>)`; `cpami version`
-prints the same. A build without release flags says `cpami dev (none, unknown)`.
+`cpami --version` (or `-V`) prints `cpami <version> (<commit>, <build date>)`. A build without release flags says `cpami dev (none, unknown)`.
 
 ## Config file
 
 The same settings can live in one JSON file, so a laptop does not need a shell
 profile full of keys. The file is `$XDG_CONFIG_HOME/cpami/config.json`, else
 `~/.config/cpami/config.json` (on Windows `%USERPROFILE%\.config\cpami\config.json`).
-`--config PATH` or `CPAMI_CONFIG` points somewhere else. A missing file is fine;
+`--config-file PATH` or `CPAMI_CONFIG_FILE` points somewhere else. A missing file is fine;
 a file that is not valid JSON, or has an unknown key, stops the command with
 exit 1 and names the path and line, never a value.
 
@@ -95,7 +94,7 @@ key. The OpenScale lane fallback is read from the environment only
 (`CPAMI_OPENSCALE_LANES`).
 
 Each setting comes from the first of: the flag (`--gateway-url`, `--dashboard-url`,
-`--config`), the environment variable, the config file, the default. The
+`--config-file`), the environment variable, the config file, the default. The
 file never overrides the environment, so a deployment that sets only variables
 behaves as before.
 
@@ -383,7 +382,7 @@ file, with no CA bundle, no shell and no user database. The image runs
 `ai-gateway` namespace:
 
 - The management key and the gateway URL come from the `cpami-config` Secret,
-  mounted as the config file at `/etc/cpami/config.json` (`CPAMI_CONFIG`). There
+  mounted as the config file at `/etc/cpami/config.json` (`CPAMI_CONFIG_FILE`). There
   is no `CPAMI_TOKEN`: the management key is the bearer for callers too.
 - There is no CA bundle, because the image has none and CPAMI's one outbound
   call goes to the in-cluster plain-HTTP Service (`gateway` must be

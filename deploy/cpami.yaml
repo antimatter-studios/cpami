@@ -62,7 +62,7 @@ spec:
               containerPort: 8099
           env:
             # gateway and management_key come from the config file.
-            - name: CPAMI_CONFIG
+            - name: CPAMI_CONFIG_FILE
               value: /etc/cpami/config.json
             # The OpenScale device token, on the one writable volume. An emptyDir
             # is lost with the pod, which costs one approval; use a PVC to keep it.

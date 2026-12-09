@@ -6,6 +6,15 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- **One way to ask for the version: `cpami --version` (or `-V`).** The `version`
+  command did the same thing and is gone; `cpami version` now lists the commands.
+- **`--config` is `--config-file`, and `CPAMI_CONFIG` is `CPAMI_CONFIG_FILE`**
+  (`-c` stays). The flag names which file to read instead of
+  `~/.config/cpami/config.json`; the old name read like the `config` command, which
+  shows and edits that file.
+
 ## [0.1.5] — 2026-12-10
 
 ### Added

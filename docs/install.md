@@ -165,7 +165,7 @@ cpami next --lines  # the account to use now, with what it has left
 | `cpami --version` | prints `cpami <version> (<commit>, <build date>)` |
 
 `pick` is another name for `next`. Global options: `--gateway-url/-g URL`,
-`--dashboard-url/-d URL` (serve), `--config/-c PATH`, `--quiet/-q`, `--help/-h`.
+`--dashboard-url/-d URL` (serve), `--config-file/-c PATH`, `--quiet/-q`, `--help/-h`.
 
 ### Exit codes
 

@@ -81,7 +81,7 @@ func stamp(t *testing.T, v, c, d string) {
 func TestVersionOutput(t *testing.T) {
 	stamp(t, "1.2.3", "abc1234", "2026-12-09T10:00:00Z")
 	const want = "cpami 1.2.3 (commit abc1234, built 2026-12-09T10:00:00Z)\n"
-	for _, args := range [][]string{{"--version"}, {"version"}, {"serve", "--version"}} {
+	for _, args := range [][]string{{"--version"}, {"-V"}, {"serve", "--version"}} {
 		if code, out, errb := runMain(args...); code != 0 || out != want || errb != "" {
 			t.Errorf("cpami %v: exit %d, stdout %q, stderr %q; want exit 0 and %q", args, code, out, errb, want)
 		}
@@ -94,9 +94,14 @@ func TestVersionDefaultsWithoutLdflags(t *testing.T) {
 	}
 }
 
-func TestVersionSubcommandTakesNoArguments(t *testing.T) {
-	if code, out, errb := runMain("version", "extra"); code != 2 || out != "" || !strings.Contains(errb, "extra") {
-		t.Errorf("exit %d, stdout %q, stderr %q", code, out, errb)
+// There is one way to ask for the version: --version, or -V. "version" is not a
+// command, and saying so lists the ones there are.
+func TestVersionIsAFlagNotACommand(t *testing.T) {
+	if code, out, errb := runMain("version"); code != 2 || out != "" || !strings.Contains(errb, `"version" is not a command`) {
+		t.Errorf("cpami version: exit %d, stdout %q, stderr %q", code, out, errb)
+	}
+	if code, out, errb := runMain("--version", "extra"); code != 2 || out != "" || !strings.Contains(errb, "extra") {
+		t.Errorf("cpami --version extra: exit %d, stdout %q, stderr %q", code, out, errb)
 	}
 }
 
@@ -157,7 +162,7 @@ func TestServeRefusesAnInvalidConfig(t *testing.T) {
 	if err := os.WriteFile(p, []byte("{\n \"management-key\": SECRET-VALUE\n}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	code, out, errb := runMain("serve", "-config", p, "--dashboard-url", "http://127.0.0.1:0")
+	code, out, errb := runMain("serve", "--config-file", p, "--dashboard-url", "http://127.0.0.1:0")
 	if code != 1 || out != "" || !strings.Contains(errb, p) || !strings.Contains(errb, "line 2") || strings.Contains(errb, "SECRET") {
 		t.Errorf("exit %d, stdout %q, stderr %q; want exit 1 naming %s and line 2, with no value", code, out, errb, p)
 	}
@@ -184,7 +189,7 @@ func TestBuildStampsVersion(t *testing.T) {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
 	const want = "cpami 9.9.9-test (commit deadbee, built 2026-12-09T00:00:00Z)\n"
-	for _, arg := range []string{"--version", "version"} {
+	for _, arg := range []string{"--version", "-V"} {
 		out, err := exec.Command(exe, arg).Output()
 		if err != nil || string(out) != want {
 			t.Errorf("cpami %s = %q, %v; want %q", arg, out, err, want)

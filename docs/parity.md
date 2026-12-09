@@ -219,7 +219,7 @@ else. CPAMI does not read `cooldowns[]`, `recent_requests`, `status_message`,
 | Application and error logs | Lacks | none |
 | Usage and request counts per account | Lacks (`recent_requests` unused) | none |
 | In-flight requests | Lacks | none |
-| Gateway version and update check | Lacks. `cpami health` checks the key only | `cpami health`, `cpami version` (CPAMI's own) |
+| Gateway version and update check | Lacks. `cpami health` checks the key only | `cpami health`, `cpami --version` (CPAMI's own) |
 | Plugins: list, enable, configure, install | Lacks | none |
 | Quota provider plugins | Lacks | none |
 | Banked resets | Lacks | none |
