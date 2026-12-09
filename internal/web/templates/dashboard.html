@@ -1,0 +1,84 @@
+{{define "dashboard.html"}}
+<!doctype html>
+<html lang="en">
+<head>
+  <title>CPAMI</title>
+{{template "console-head" .}}
+</head>
+<body data-page="dashboard">
+{{template "bar-dashboard" .}}
+<main class="wrap">
+  <div class="top">
+    {{template "answer" .}}
+    <p class="pick">Which account to use: <code>cpami next</code>, or <code>GET /api/pick</code>.</p>
+  </div>
+  {{template "board" .}}
+  {{template "console-foot" .}}
+</main>
+{{template "console-scripts" .}}
+</body>
+</html>
+{{end}}
+
+{{define "fragment-dashboard"}}{{template "asof" .}}{{template "answer" .}}{{template "board" .}}{{end}}
+
+{{/* The accounts table: what can take work, when a blocked one returns, and
+     how fast each is spending. No charts; each name links to its panel on the
+     dashboard. */}}
+{{define "dash"}}
+{{$b := board .Snapshot.AsOf}}
+<div id="dash" class="dash">
+  <table class="dash-table" aria-label="Every account, ready ones first">
+    <thead>
+      <tr>
+        <th scope="col" class="c-status">Status</th>
+        <th scope="col" class="c-acct">Account</th>
+        <th scope="col" class="c-fig">Quota</th>
+        <th scope="col" class="c-pace">Spending</th>
+        <th scope="col" class="c-back">Back at</th>
+      </tr>
+    </thead>
+    <tbody>
+    {{range $i, $a := .Snapshot.Accounts}}
+      <tr class="st-{{.Status}}">
+        <td><span class="status">{{if eq .Status "ready"}}Ready{{else if eq .Status "closed"}}Closed{{else if eq .Status "signed-out"}}Signed out{{else if eq .Status "waiting"}}Waiting{{else if eq .Status "disabled"}}Disabled{{else}}Not reported{{end}}</span></td>
+        <th scope="row">
+          <a class="prov-link" href="/#acct-{{anchor .ID}}">{{provider .ID}}</a>
+          <span class="sub">{{if eq .Kind "api-key"}}API key{{else if eq .Kind "subscription"}}Subscription{{else}}{{.Kind}}{{end}}{{with .Email}}, {{.}}{{end}}</span>
+        </th>
+        <td>
+        {{if eq .Quota.Kind "window"}}{{with .Quota.Window}}
+          <span class="fig">{{printf "%.0f%%" .UsedPercentage}}</span><span class="sub">used of {{.Label}}</span>
+        {{end}}{{else if eq .Quota.Kind "credits"}}{{with .Quota.Credits}}
+          <span class="fig">{{printf "%.2f" .Remaining}}</span><span class="sub">{{.Currency}} left of {{printf "%.0f" .Total}}</span>
+        {{end}}{{else if eq .Quota.Kind "plan"}}{{with .Quota.Plan}}
+          {{if .RateHeadroom}}<span class="fig">{{printf "%.0f%%" (share .RateHeadroom 1)}}</span><span class="sub">rate headroom{{with .Name}}, {{.}}{{end}}</span>{{else}}<span class="sub">{{with .Name}}{{.}}, {{end}}headroom not reported</span>{{end}}
+        {{end}}{{else}}
+          <span class="sub">Quota not reported</span>
+        {{end}}
+        </td>
+        <td>
+        {{if eq .Quota.Kind "window"}}{{with .Quota.Window}}{{with $b.Pace .}}
+          {{if lt .Elapsed 1.0}}<span class="quiet">Too early to tell</span>
+          {{else}}<span class="when plain">{{if gt .Rate 1.05}}Over pace{{else if lt .Rate 0.95}}Under pace{{else}}On pace{{end}}, {{printf "%.1f" .Rate}}×</span>
+          <span class="sub">{{if ge .Used 100.0}}Used up before the reset{{else if .RunsOut}}Runs out {{$b.Day .RunsOut}}, {{$b.Clock .RunsOut}}{{else if .Projected}}{{printf "%.0f%%" .LeftAtReset}} left at the reset{{end}}</span>{{end}}
+        {{else}}<span class="quiet">Window length not reported</span>{{end}}{{end}}
+        {{else if eq .Quota.Kind "credits"}}{{with .Quota.Credits}}
+          {{if gt .Week 0.0}}<span class="when plain">Lasts about {{$b.Runway .Remaining .Week}}</span><span class="sub">at {{printf "%.2f" ($b.DayRate .Week)}} {{.Currency}} a day, this week's rate</span>{{else}}<span class="quiet">Nothing spent this week</span>{{end}}
+        {{end}}{{else if eq .Quota.Kind "plan"}}{{with .Quota.Plan}}
+          {{with .Usage}}<span class="when plain">{{$b.Num .Requests}} requests</span><span class="sub">{{if .From}}since {{.From}}, {{end}}{{if gt .CostUSD 0.0}}{{printf "$%.2f" .CostUSD}} charged{{else}}covered by the plan{{end}}</span>{{else}}<span class="quiet">Usage not reported</span>{{end}}
+        {{end}}{{else}}<span class="quiet">Not reported</span>{{end}}
+        </td>
+        <td>
+        {{if eq .Status "ready"}}<span class="quiet">Now</span>
+        {{else if $b.IsTime .BackAt}}<span class="when">{{$b.Day .BackAt}}, {{$b.Clock .BackAt}}</span><span class="sub">{{if $b.Future .BackAt}}{{$b.Rel .BackAt}}{{else}}due {{$b.Rel .BackAt}}{{end}}</span>
+        {{else if .BackAt}}<span class="when">{{.BackAt}}</span>
+        {{else}}<span class="quiet">Not reported</span>{{end}}
+        {{if ne .Status "ready"}}{{with .Warning}}<p class="warn">{{.}}</p>{{end}}{{end}}
+        </td>
+      </tr>
+    {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

@@ -45,21 +45,23 @@ type Web struct {
 	signin *accounts.Login // the OpenScale device sign-in; see openscale.go
 }
 
-// sessionCookie is the browser's proof that the key was verified once. It holds
-// the SHA-256 of the key, never the key, so a cookie that leaks cannot be used
-// against the gateway. It is HttpOnly and SameSite=Strict, and it dies with the
-// process, because the verified hash it is compared to is in memory only.
+// sessionCookie is the browser's session: a token signed with the management key
+// (see session.go), never the key itself, so a cookie that leaks cannot be used
+// against the gateway. It is HttpOnly and SameSite=Strict. It holds its own expiry
+// and needs no server state, so it survives a restart.
 const sessionCookie = "cpami_session"
 
-// gate decides whether a request carries the management key.
+// gate decides whether a request carries the management key or a session signed
+// with it.
 //
-// The key must equal the one CPAMI is configured with, and the gateway must have
-// accepted that key: CPAMI asks it once (GET /v0/management/auth-files, the same
-// call Health makes) and then remembers only the SHA-256 of the verified key, in
-// memory. A request is accepted when the hash of its key matches. A failed check
-// is not remembered, so the next request asks again. A key that is not the
-// configured one is refused without any call to the gateway. Nothing here logs or
-// returns a key.
+// A bearer key must equal the one CPAMI is configured with, and the gateway must
+// have accepted that key: CPAMI asks it once (GET /v0/management/auth-files, the
+// same call Health makes) and then remembers only the SHA-256 of the verified key,
+// in memory. A request is accepted when the hash of its key matches. A failed
+// check is not remembered, so the next request asks again. A key that is not the
+// configured one is refused without any call to the gateway. A session cookie
+// needs none of that: it is accepted when its signature and expiry check out.
+// Nothing here logs or returns a key.
 type gate struct {
 	mu       sync.RWMutex
 	verified bool
@@ -83,7 +85,7 @@ func (g *gate) check(r *http.Request, reg *accounts.Registry) int {
 	if !ok {
 		// A browser carries the session cookie the login form set, so the page
 		// can write without ever holding the key.
-		if c, cerr := r.Cookie(sessionCookie); cerr == nil && g.cookieMatches(c.Value) {
+		if signedIn(r, reg.GatewayKey) {
 			return http.StatusOK
 		}
 		return http.StatusUnauthorized
@@ -92,7 +94,7 @@ func (g *gate) check(r *http.Request, reg *accounts.Registry) int {
 }
 
 // checkKey is the key path: the key must be the configured one, and the gateway
-// must accept it. A success remembers its hash and sets the session cookie.
+// must accept it. A success remembers its hash, so the gateway is asked once.
 func (g *gate) checkKey(r *http.Request, reg *accounts.Registry, key string) int {
 	sum := sha256.Sum256([]byte(key))
 	if g.matches(sum) {
@@ -122,24 +124,6 @@ func (g *gate) checkKey(r *http.Request, reg *accounts.Registry, key string) int
 	g.verified, g.hash = true, sum
 	g.mu.Unlock()
 	return http.StatusOK
-}
-
-// cookieMatches reports whether a session cookie carries the verified key's hash.
-func (g *gate) cookieMatches(value string) bool {
-	g.mu.RLock()
-	verified, sum := g.verified, g.hash
-	g.mu.RUnlock()
-	if !verified {
-		return false
-	}
-	return subtle.ConstantTimeCompare([]byte(value), []byte(hex.EncodeToString(sum[:]))) == 1
-}
-
-// sessionValue is the cookie body for the key that was just verified.
-func (g *gate) sessionValue() string {
-	g.mu.RLock()
-	defer g.mu.RUnlock()
-	return hex.EncodeToString(g.hash[:])
 }
 
 func (g *gate) matches(sum [sha256.Size]byte) bool {
@@ -206,6 +190,13 @@ func New(reg *accounts.Registry) *Web {
 				return part / total * 100
 			},
 			"board": newBoard,
+			// anchor is a stable fragment id for an account, so a link from
+			// the dashboard keeps pointing at the same panel even when the
+			// order of the rows changes.
+			"anchor": func(id string) string {
+				sum := sha256.Sum256([]byte(id))
+				return hex.EncodeToString(sum[:4])
+			},
 			"provider": func(id string) string {
 				if i := strings.Index(id, ":"); i >= 0 {
 					return id[:i]
@@ -240,15 +231,25 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/healthz":
 		rw.Header().Set("Content-Type", "text/plain")
 		_, _ = rw.Write([]byte("ok\n"))
-	case r.URL.Path == "/" || r.URL.Path == "/accounts":
+	case r.URL.Path == "/" || r.URL.Path == "/dashboard":
+		w.page(rw, r, "dashboard.html")
+	case r.URL.Path == "/accounts":
 		w.page(rw, r, "accounts.html")
 	case r.URL.Path == "/fragment":
 		rw.Header().Set("Cache-Control", "no-store") // the page swaps it every 20 seconds
-		w.page(rw, r, "fragment")
+		// Each page names its own region, so a swap replaces what that page
+		// shows rather than a shape it does not have.
+		name := "fragment"
+		if page := r.URL.Query().Get("page"); page != "" {
+			name = "fragment-" + page
+		}
+		w.page(rw, r, name)
 	case r.URL.Path == "/api/accounts":
 		w.accounts(rw, r)
 	case strings.HasPrefix(r.URL.Path, "/api/accounts/"):
 		w.account(rw, r, strings.TrimPrefix(r.URL.Path, "/api/accounts/"))
+	case r.URL.Path == "/api/pulse":
+		w.pulse(rw, r)
 	case r.URL.Path == "/api/pick" || r.URL.Path == "/api/next":
 		w.next(rw, r)
 	case r.URL.Path == "/api/auth/start":
@@ -280,16 +281,13 @@ func (w *Web) page(rw http.ResponseWriter, r *http.Request, name string) {
 		http.Error(rw, err.Error(), http.StatusBadGateway)
 		return
 	}
-	// SignedIn picks the footer's action: "Sign out" with a session, "Sign in"
-	// without one.
-	signedIn := false
-	if c, err := r.Cookie(sessionCookie); err == nil {
-		signedIn = w.gate.cookieMatches(c.Value)
-	}
+	// SignedIn picks the top bar's and the footer's action: "Sign out" with a
+	// valid session, "Sign in" without one. It reads the cookie alone, so it is
+	// right on every page load, whatever the gate let through, and after a restart.
 	data := struct {
 		Snapshot accounts.Snapshot
 		SignedIn bool
-	}{Snapshot: snap, SignedIn: signedIn}
+	}{Snapshot: snap, SignedIn: signedIn(r, w.reg.GatewayKey)}
 	var body bytes.Buffer
 	if err := w.tpl.ExecuteTemplate(&body, name, data); err != nil {
 		http.Error(rw, err.Error(), http.StatusInternalServerError)
@@ -333,6 +331,29 @@ func (w *Web) account(rw http.ResponseWriter, r *http.Request, id string) {
 		}
 	}
 	writeJSON(rw, http.StatusNotFound, map[string]string{"error": "unknown account"})
+}
+
+// pulse answers how many requests the gateway served over its recent 10-minute
+// buckets, for the dashboard's sparkline. It is behind the normal gate and never
+// cached, because the page asks again every 5 seconds. A gateway that cannot be
+// read answers 502 with the same shape and an "error", so the page keeps the
+// last value it drew.
+func (w *Web) pulse(rw http.ResponseWriter, r *http.Request) {
+	if !readOnly(r.Method) {
+		rw.Header().Set("Allow", "GET, HEAD")
+		writeJSON(rw, http.StatusMethodNotAllowed, map[string]string{"error": "GET only"})
+		return
+	}
+	// A poll must not outlive the next one, or a slow gateway stacks them up.
+	ctx, cancel := context.WithTimeout(r.Context(), 4*time.Second)
+	defer cancel()
+	p := w.reg.Pulse(ctx)
+	rw.Header().Set("Cache-Control", "no-store")
+	status := http.StatusOK
+	if p.Error != "" {
+		status = http.StatusBadGateway
+	}
+	writeJSON(rw, status, p)
 }
 
 // next answers which account to use now. It records nothing: the same read, the

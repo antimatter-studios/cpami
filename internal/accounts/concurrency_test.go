@@ -77,31 +77,42 @@ func TestPlanSlotsBecomeLiveConcurrency(t *testing.T) {
 	}
 }
 
-// In use is held to the plan's prioritySlots, counts what the plan says, and a
-// real zero is a known zero.
-func TestConcurrencyCapAndZero(t *testing.T) {
+// In use is priority plus side, never clamped to a tier, waiting is not a lane,
+// and a real zero is a known zero. lanes_total is the plan's own size: the
+// larger of the plan string's number and the largest tier.
+func TestConcurrencyNotCappedAndZero(t *testing.T) {
 	cases := []struct {
-		name                         string
-		priority, side, waiting, cap int
-		want                         int
+		name                          string
+		priority, side, waiting, tier int
+		plan                          string
+		wantInUse, wantLanes          int
 	}{
-		{"within the plan", 2, 1, 0, 6, 3},
-		{"over the plan is held at it", 5, 4, 0, 6, 6},
-		{"waiting is not a lane", 1, 1, 7, 6, 2},
-		{"a plan that names no slots is not capped", 5, 4, 0, 0, 9},
-		{"idle is a known zero", 0, 0, 0, 6, 0},
+		{"6 agents running on a 6 agents plan", 6, 0, 3, 6, "6 agents", 6, 6},
+		{"first tier of 1 does not cap 2 running", 2, 0, 0, 1, "6 agents", 2, 6},
+		{"waiting is not a lane", 1, 1, 7, 6, "6 agents", 2, 6},
+		{"a plan that names no tier is not capped", 5, 4, 0, 0, "6 agents", 9, 6},
+		{"idle is a known zero", 0, 0, 0, 6, "6 agents", 0, 6},
+		// The tiers list every plan the product sells (up to 28 agents); the
+		// plan string is what this account bought, so it wins.
+		{"a bigger catalogue tier does not inflate the plan", 1, 0, 0, 8, "6 agents", 1, 6},
+		{"a tier names the lanes when the plan string does not", 1, 0, 0, 4, "Plus", 1, 4},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			srv := accountstest.New(t)
 			srv.Set(func(s *accountstest.State) {
-				s.PlanPriority, s.PlanSide, s.PlanWaiting, s.PlanPrioritySlots = c.priority, c.side, c.waiting, c.cap
+				s.Plan = c.plan
+				s.PlanPriority, s.PlanSide, s.PlanWaiting, s.PlanPrioritySlots = c.priority, c.side, c.waiting, c.tier
 			})
 			r := signInRegistry(t, srv)
 			signedIn(t, r)
-			got := list(t, r)["openscale:account"].Capacity.Concurrency
-			if !got.Known || got.InUse == nil || *got.InUse != c.want {
-				t.Errorf("concurrency = %+v (in use %v), want %d", got, got.InUse, c.want)
+			osc := list(t, r)["openscale:account"]
+			got := osc.Capacity.Concurrency
+			if !got.Known || got.InUse == nil || *got.InUse != c.wantInUse {
+				t.Errorf("concurrency = %+v (in use %v), want %d", got, got.InUse, c.wantInUse)
+			}
+			if osc.Capacity.LanesTotal != c.wantLanes {
+				t.Errorf("lanes total = %d, want %d", osc.Capacity.LanesTotal, c.wantLanes)
 			}
 		})
 	}
@@ -117,8 +128,8 @@ func TestConcurrencyOf(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, ok := concurrencyOf(p)
-	if !ok || !c.Known || *c.InUse != 2 {
-		t.Errorf("got %+v %v, want 2", c, ok)
+	if !ok || !c.Known || *c.InUse != 2 || c.tierLanes != 4 {
+		t.Errorf("got %+v %v, want 2 in use and 4 tier lanes", c, ok)
 	}
 }
 
@@ -137,6 +148,9 @@ func TestPlanLoginRequiredKeepsTheCountUnknown(t *testing.T) {
 	}
 	if !osc.Usable || osc.Warning != "" || osc.Status != StatusReady || osc.lastError != "" {
 		t.Errorf("a 401 on the plan must not touch the account: usable=%v warning=%q status=%s lastError=%q", osc.Usable, osc.Warning, osc.Status, osc.lastError)
+	}
+	if osc.Capacity.LanesTotal != 6 { // the plan string still names the size
+		t.Errorf("lanes total = %d, want 6 from the plan string", osc.Capacity.LanesTotal)
 	}
 	// The stored token is kept: a 401 may be a blip, and Forget is the owner's call.
 	if s, _ := loadSession(r.SessionFile); !s.SignedIn() {

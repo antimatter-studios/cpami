@@ -4,14 +4,16 @@ import (
 	"bytes"
 	"net/http"
 	"strings"
+	"time"
 )
 
 // login turns the management key into a session cookie, once per browser.
 //
 // CPAMI asks the gateway whether it accepts the key (the same auth-files call the
-// account list makes), remembers only the key's hash, and sets a cookie holding
-// that hash. The key itself is never stored, never logged, and never in the
-// cookie; a write from then on carries the cookie instead of the key.
+// account list makes) and sets a cookie holding a token signed with the key (see
+// session.go). The key itself is never stored, never logged, and never in the
+// cookie; a write from then on carries the cookie instead of the key, and the
+// cookie keeps working across a restart.
 func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -26,9 +28,9 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 		case http.StatusOK:
 			http.SetCookie(rw, &http.Cookie{
 				Name:     sessionCookie,
-				Value:    w.gate.sessionValue(),
+				Value:    issueSession(w.reg.GatewayKey, time.Now(), sessionTTL),
 				Path:     "/",
-				MaxAge:   12 * 3600,
+				MaxAge:   int(sessionTTL / time.Second),
 				HttpOnly: true,
 				Secure:   r.TLS != nil,
 				SameSite: http.SameSiteStrictMode,
@@ -45,8 +47,8 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// logout forgets the session cookie. The verified hash stays in memory until the
-// next restart, so another tab that still holds the cookie keeps working.
+// logout clears the session cookie. The token is stateless, so a copy of it that
+// was kept elsewhere stays valid until it expires.
 func (w *Web) logout(rw http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		rw.Header().Set("Allow", "POST")
@@ -82,7 +84,7 @@ func (w *Web) loginPage(rw http.ResponseWriter, status int, message string) {
 // gets the form; every other caller gets the plain 401 it expects.
 func (w *Web) unauthorized(rw http.ResponseWriter, r *http.Request) {
 	rw.Header().Set("WWW-Authenticate", `Bearer realm="cpami"`)
-	if (r.URL.Path == "/" || r.URL.Path == "/accounts") && strings.Contains(r.Header.Get("Accept"), "text/html") {
+	if (r.URL.Path == "/" || r.URL.Path == "/dashboard" || r.URL.Path == "/accounts") && strings.Contains(r.Header.Get("Accept"), "text/html") {
 		w.loginPage(rw, http.StatusUnauthorized, "")
 		return
 	}
