@@ -6,6 +6,20 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.2] — 2026-12-09
+
+### Changed
+
+- **Homebrew comes from the tap, not from this release.** `brew install
+  antimatter-studios/tap/cpami` installs it. The tap pulls each release itself and
+  checks it, so the release no longer writes a formula and needs no tap token.
+
+### Added
+
+- **A build-provenance attestation for every archive**, signed by this repository's
+  `release.yml`. The tap refuses an archive without one. Check a download with
+  `gh attestation verify <file> --repo antimatter-studios/cpami`.
+
 ## [0.1.1] — 2026-12-09
 
 The first release that publishes binaries: 0.1.0 was tagged, but its release job

@@ -368,8 +368,10 @@ body, so the gate and the published notes cannot disagree.
 `.goreleaser.yaml` builds `cpami` for linux, darwin and windows on amd64 and
 arm64 (`CGO_ENABLED=0`, `-trimpath`), and stamps `main.version`, `main.commit`
 and `main.date`. It makes one archive per target (`.tar.gz`, `.zip` on Windows
-with `cpami.exe`), `checksums.txt`, an SBOM per archive, and a Homebrew formula
-in `antimatter-studios/homebrew-tap`. `goreleaser check` validates it;
+with `cpami.exe`), `checksums.txt`, an SBOM per archive, and a build-provenance
+attestation per archive. The Homebrew formula is not written here: the tap
+`antimatter-studios/homebrew-tap` pulls each release, checks the checksums and the
+attestation, and keeps `Formula/cpami.rb` (`brew install antimatter-studios/tap/cpami`). `goreleaser check` validates it;
 `goreleaser release --snapshot --clean` builds locally and publishes nothing.
 
 The repository is `antimatter-studios/cpami`. `main` is protected: a pull request

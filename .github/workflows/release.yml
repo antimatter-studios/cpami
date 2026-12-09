@@ -8,6 +8,10 @@ on:
 
 permissions:
   contents: write
+  # For the provenance attestation: id-token signs it with this workflow's OIDC
+  # identity, attestations stores it against the repository. See "Attest".
+  id-token: write
+  attestations: write
 
 jobs:
   goreleaser:
@@ -44,12 +48,19 @@ jobs:
         with:
           distribution: goreleaser
           version: "~> v2"
-          # The Homebrew formula is published only once the tap token exists;
-          # without it the binaries, checksums and SBOMs still ship.
           args: >-
             release --clean
-            ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN == '' && '--skip=homebrew' || '' }}
             --release-notes=${{ steps.notes.outputs.file }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          HOMEBREW_TAP_GITHUB_TOKEN: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
+      # The Homebrew tap's verify-release.sh refuses an archive without this: a
+      # provenance attestation, signed as THIS workflow, for the exact bytes users
+      # download. Check one with
+      #   gh attestation verify <file> --repo antimatter-studios/cpami \
+      #     --signer-workflow antimatter-studios/cpami/.github/workflows/release.yml
+      - name: Attest
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.zip
