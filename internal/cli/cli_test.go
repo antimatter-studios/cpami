@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -157,9 +158,12 @@ func TestAccountList(t *testing.T) {
 
 	// Stable: the same upstream gives the same bytes.
 	_, again, _ := h.run("account", "list")
-	strip := func(s string) string { // as_of is the only moving part
+	// as_of moves, and so does observed_at for OpenRouter and OpenScale: the gateway
+	// reads them on every request, so a read that crosses a second boundary differs.
+	observed := regexp.MustCompile(`"observed_at": "[^"]*"`)
+	strip := func(s string) string {
 		i := strings.Index(s, "\"accounts\"")
-		return s[i:]
+		return observed.ReplaceAllString(s[i:], `"observed_at": ""`)
 	}
 	if strip(out) != strip(again) {
 		t.Errorf("two reads of an unchanged upstream differ:\n%s\n%s", out, again)
