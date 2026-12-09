@@ -25,6 +25,12 @@ into one `accounts[]`, keeps the quota as a tagged union, and adds the one
 operation the gateway does not have: `next`, which says which account to use now.
 `next` only reads the accounts and ranks them. It records nothing.
 
+## Install
+
+`brew install antimatter-studios/tap/cpami` on macOS and Linux. Linux without
+Homebrew, Windows, and setting up the management key on each:
+[docs/install.md](docs/install.md).
+
 ## Run
 
 ```sh
