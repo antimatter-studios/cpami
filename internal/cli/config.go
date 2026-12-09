@@ -26,8 +26,8 @@ func (r *runner) configCmd(args []string) int {
 
 	fs := flag.NewFlagSet("cpami config "+sub, flag.ContinueOnError)
 	fs.SetOutput(r.err)
-	flagPath := fs.String("config", "", "config file (default $CPAMI_CONFIG, else the user's cpami/config.json)")
-	fs.StringVar(flagPath, "c", "", "short for --config") // the global help lists -c
+	flagPath := fs.String("config-file", "", "config file (default $CPAMI_CONFIG_FILE, else the user's cpami/config.json)")
+	fs.StringVar(flagPath, "c", "", "short for --config-file") // the global help lists -c
 	var reveal bool
 	if sub == "list" {
 		fs.BoolVar(&reveal, "reveal", false, "show secret values whole instead of masked")
@@ -78,7 +78,7 @@ func (r *runner) configCmd(args []string) int {
 
 	path := config.ResolvePath(*flagPath, r.getenv, r.goos)
 	if path == "" {
-		return r.fail("no config path: set CPAMI_CONFIG, XDG_CONFIG_HOME or HOME (USERPROFILE on Windows)")
+		return r.fail("no config path: set CPAMI_CONFIG_FILE, XDG_CONFIG_HOME or HOME (USERPROFILE on Windows)")
 	}
 	if sub == "path" {
 		fmt.Fprintln(r.out, path) // whether or not the file exists
@@ -128,7 +128,7 @@ func (r *runner) configCmd(args []string) int {
 func (r *runner) configShow(flagPath string) int {
 	path := config.ResolvePath(flagPath, r.getenv, r.goos)
 	if path == "" {
-		return r.fail("no config path: set CPAMI_CONFIG, XDG_CONFIG_HOME or HOME (USERPROFILE on Windows)")
+		return r.fail("no config path: set CPAMI_CONFIG_FILE, XDG_CONFIG_HOME or HOME (USERPROFILE on Windows)")
 	}
 	f, err := config.Load(path)
 	if err != nil {

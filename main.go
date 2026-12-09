@@ -94,13 +94,6 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 	// see what it does must not start a listener.
 	case len(args) == 0:
 		return info(stdout, stderr, getenv)
-	case len(args) > 0 && args[0] == "version":
-		if len(args) > 1 {
-			fmt.Fprintf(stderr, "cpami version: unexpected argument %q\n", args[1])
-			return cli.ExitUsage
-		}
-		fmt.Fprintln(stdout, versionLine())
-		return cli.ExitOK
 	case len(args) > 0 && args[0] == "serve":
 		return serve(args[1:], stdout, stderr, getenv)
 	case len(args) > 0 && (args[0] == "--version" || args[0] == "-version" || args[0] == "-V"):
@@ -175,8 +168,8 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 	fs.StringVar(dashboardURL, "d", "", "the same as --dashboard-url")
 	gateway := fs.String("gateway-url", "", "gateway URL (default $CPAMI_GATEWAY_URL, then the config file)")
 	fs.StringVar(gateway, "g", "", "the same as --gateway-url")
-	configPath := fs.String("config", "", "config file (default $CPAMI_CONFIG, else the user's cpami/config.json)")
-	fs.StringVar(configPath, "c", "", "the same as --config")
+	configPath := fs.String("config-file", "", "config file (default $CPAMI_CONFIG_FILE, else the user's cpami/config.json)")
+	fs.StringVar(configPath, "c", "", "the same as --config-file")
 	// One flag: the flag package takes -version and --version alike. Only
 	// --version is documented, and -V is the short form.
 	showVersion := fs.Bool("version", false, "print the version and exit (cpami --version)")

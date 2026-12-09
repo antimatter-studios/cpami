@@ -55,13 +55,12 @@ commands:
   health                                           ok, or the gateway error (exit 1)
   config   path | list [--reveal] | get [KEY] | set [KEY VALUE] | unset KEY
                                                    the local config file; exit 2 on an unknown key
-  version                                          print the version (also: cpami --version)
 
 options:
   --gateway-url,   -g URL  the gateway cpami reads (no default; required)
   --dashboard-url, -d URL  where serve runs; it listens on this URL's host and
                            port (default http://127.0.0.1:8099)
-  --config,        -c PATH config file (default $CPAMI_CONFIG, else
+  --config-file,   -c PATH config file (default $CPAMI_CONFIG_FILE, else
                            $XDG_CONFIG_HOME/cpami/config.json,
                            else ~/.config/cpami/config.json)
   --version,       -V      print the version and exit 0
@@ -74,7 +73,7 @@ settings come from, first match wins: the flag, the environment, the config file
 then the built-in default. config keys (exactly three): gateway-url,
 management-key, dashboard-url; the environment names are CPAMI_GATEWAY_URL,
 CPAMI_MANAGEMENT_KEY, CPAMI_DASHBOARD_URL. gateway-url and management-key have no
-default and every command but config and version needs both. management-key is
+default and every command but config and --version needs both. management-key is
 the only secret: config get and config list show its first four characters and
 stars. config get or config set with no key
 prints every key, set or not. the same key is the bearer cpami serve asks of its callers.
@@ -153,8 +152,8 @@ func (r *runner) flags(name string) (*flag.FlagSet, *common) {
 	c := &common{}
 	fs.StringVar(&c.gatewayURL, "gateway-url", "", "gateway URL (default $CPAMI_GATEWAY_URL, then the config file)")
 	fs.StringVar(&c.gatewayURL, "g", "", "the same as --gateway-url")
-	fs.StringVar(&c.config, "config", "", "config file (default $CPAMI_CONFIG, else the user's cpami/config.json)")
-	fs.StringVar(&c.config, "c", "", "the same as --config")
+	fs.StringVar(&c.config, "config-file", "", "config file (default $CPAMI_CONFIG_FILE, else the user's cpami/config.json)")
+	fs.StringVar(&c.config, "c", "", "the same as --config-file")
 	fs.BoolVar(&c.quiet, "quiet", false, "print nothing on success")
 	fs.BoolVar(&c.quiet, "q", false, "the same as --quiet")
 	fs.Usage = func() { fmt.Fprint(r.err, usage) }

@@ -274,7 +274,7 @@ func TestAccountWriteGatewayFailure(t *testing.T) {
 func TestAccountWriteWithoutAKey(t *testing.T) {
 	h := newHarness(t)
 	h.env["CPAMI_MANAGEMENT_KEY"] = ""
-	h.env["CPAMI_CONFIG"] = t.TempDir() + "/none.json" // a missing file, so no key from there either
+	h.env["CPAMI_CONFIG_FILE"] = t.TempDir() + "/none.json" // a missing file, so no key from there either
 	code, out, errb := h.run("account", "disable", cliAlice)
 	if code != ExitFail || out != "" || !strings.Contains(errb, "management-key is not set") {
 		t.Errorf("no key: exit %d, stdout %q, stderr %q", code, out, errb)
@@ -317,7 +317,7 @@ func TestAccountWriteCommonFlags(t *testing.T) {
 	// --config: a file with no key in it, and the environment key unset, is refused by name.
 	h.env["CPAMI_MANAGEMENT_KEY"] = ""
 	cfg := t.TempDir() + "/c.json"
-	if code, _, errb := h.run("account", "disable", cliAlice, "--config", cfg, "-g", h.srv.URL); code != ExitFail || !strings.Contains(errb, "management-key is not set") {
+	if code, _, errb := h.run("account", "disable", cliAlice, "--config-file", cfg, "-g", h.srv.URL); code != ExitFail || !strings.Contains(errb, "management-key is not set") {
 		t.Errorf("--config with no key: exit %d, stderr %q", code, errb)
 	}
 }

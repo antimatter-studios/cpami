@@ -16,7 +16,7 @@
 // The file is $XDG_CONFIG_HOME/cpami/config.json, or ~/.config/cpami/config.json,
 // or %USERPROFILE%\.config\cpami\config.json on Windows. The path is built here
 // and never with os.UserConfigDir, so macOS and Windows use the same layout as
-// Linux. -config PATH and CPAMI_CONFIG override it.
+// Linux. --config-file PATH and CPAMI_CONFIG_FILE override it.
 //
 // Errors never contain a value from the file. A broken file is reported by path
 // and line only, because the line may hold a key.
@@ -128,8 +128,8 @@ func Validate(name, value string) error {
 	return nil
 }
 
-// DefaultPath is where the config file lives when neither -config nor
-// CPAMI_CONFIG names one. goos is runtime.GOOS in production. It returns "" when
+// DefaultPath is where the config file lives when neither --config-file nor
+// CPAMI_CONFIG_FILE names one. goos is runtime.GOOS in production. It returns "" when
 // there is no home directory to put it in.
 func DefaultPath(getenv func(string) string, goos string) string {
 	const dir, file = "cpami", "config.json"
@@ -150,12 +150,12 @@ func homeDir(getenv func(string) string, goos string) string {
 	return getenv("HOME")
 }
 
-// ResolvePath applies -config, then CPAMI_CONFIG, then DefaultPath.
+// ResolvePath applies --config-file, then CPAMI_CONFIG_FILE, then DefaultPath.
 func ResolvePath(flagPath string, getenv func(string) string, goos string) string {
 	if flagPath != "" {
 		return flagPath
 	}
-	if p := getenv("CPAMI_CONFIG"); p != "" {
+	if p := getenv("CPAMI_CONFIG_FILE"); p != "" {
 		return p
 	}
 	return DefaultPath(getenv, goos)

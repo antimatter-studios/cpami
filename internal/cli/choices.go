@@ -21,7 +21,6 @@ var commands = []choice{
 	{"health", "check the gateway URL and management key"},
 	{"config", "the local config file: path, get, set, unset, list"},
 	{"serve", "run the dashboard and HTTP API"},
-	{"version", "print the version"},
 	{"help", "every command and option"},
 }
 

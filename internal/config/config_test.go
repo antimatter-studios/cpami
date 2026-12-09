@@ -123,12 +123,12 @@ func TestDefaultPathWindowsStyleHome(t *testing.T) {
 }
 
 func TestResolvePathPrecedence(t *testing.T) {
-	e := env(map[string]string{"CPAMI_CONFIG": "/env.json", "XDG_CONFIG_HOME": "/x"})
+	e := env(map[string]string{"CPAMI_CONFIG_FILE": "/env.json", "XDG_CONFIG_HOME": "/x"})
 	if got := ResolvePath("/flag.json", e, "linux"); got != "/flag.json" {
 		t.Errorf("flag must win: %q", got)
 	}
 	if got := ResolvePath("", e, "linux"); got != "/env.json" {
-		t.Errorf("CPAMI_CONFIG must beat the default: %q", got)
+		t.Errorf("CPAMI_CONFIG_FILE must beat the default: %q", got)
 	}
 	if got := ResolvePath("", env(map[string]string{"XDG_CONFIG_HOME": "/x"}), "linux"); got != filepath.Join("/x", "cpami", "config.json") {
 		t.Errorf("default: %q", got)
@@ -437,7 +437,7 @@ func TestLayeredPrecedence(t *testing.T) {
 
 	// Environment wins over the file; an empty variable counts as unset.
 	got, err := Layered("", env(map[string]string{
-		"CPAMI_CONFIG": p, "CPAMI_GATEWAY_URL": "http://env", "CPAMI_MANAGEMENT_KEY": "",
+		"CPAMI_CONFIG_FILE": p, "CPAMI_GATEWAY_URL": "http://env", "CPAMI_MANAGEMENT_KEY": "",
 		"XDG_STATE_HOME": "/s", "HOME": "/home/me", "CPAMI_DASHBOARD_URL": "http://env-dash:9",
 	}), "linux")
 	if err != nil {
@@ -449,7 +449,7 @@ func TestLayeredPrecedence(t *testing.T) {
 		"CPAMI_DASHBOARD_URL":  "http://env-dash:9", // the environment beats the file
 		"CPAMI_CLAIMS_FILE":    "",                  // removed: nothing reads it from the file
 		"XDG_STATE_HOME":       "/s",
-		"CPAMI_CONFIG":         p,
+		"CPAMI_CONFIG_FILE":    p,
 		"CPAMI_TOKEN":          "", // removed: nothing reads it from the file any more
 		"CPAMI_OPENSCALE_KEY":  "", // environment only: the file is never asked
 	} {
@@ -458,16 +458,16 @@ func TestLayeredPrecedence(t *testing.T) {
 		}
 	}
 	// With no CPAMI_DASHBOARD_URL the file's dashboard-url answers.
-	if got, _ := Layered("", env(map[string]string{"CPAMI_CONFIG": p}), "linux"); got("CPAMI_DASHBOARD_URL") != "http://file-dash:8100" {
+	if got, _ := Layered("", env(map[string]string{"CPAMI_CONFIG_FILE": p}), "linux"); got("CPAMI_DASHBOARD_URL") != "http://file-dash:8100" {
 		t.Errorf("dashboard-url from the file = %q, want http://file-dash:8100", got("CPAMI_DASHBOARD_URL"))
 	}
 
-	// -config beats CPAMI_CONFIG.
+	// --config-file beats CPAMI_CONFIG_FILE.
 	other := filepath.Join(t.TempDir(), "other.json")
 	write(t, other, `{"gateway-url": "http://other"}`)
-	got, err = Layered(other, env(map[string]string{"CPAMI_CONFIG": p}), "linux")
+	got, err = Layered(other, env(map[string]string{"CPAMI_CONFIG_FILE": p}), "linux")
 	if err != nil || got("CPAMI_GATEWAY_URL") != "http://other" || got("CPAMI_MANAGEMENT_KEY") != "" {
-		t.Errorf("-config must replace CPAMI_CONFIG: %v %q", err, got("CPAMI_GATEWAY_URL"))
+		t.Errorf("--config-file must replace CPAMI_CONFIG_FILE: %v %q", err, got("CPAMI_GATEWAY_URL"))
 	}
 }
 
@@ -505,7 +505,7 @@ func TestLayeredWithoutAFileChangesNothing(t *testing.T) {
 func TestLayeredInvalidFileFails(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
 	write(t, p, "{nope")
-	if _, err := Layered("", env(map[string]string{"CPAMI_CONFIG": p}), "linux"); err == nil || !strings.Contains(err.Error(), p) {
+	if _, err := Layered("", env(map[string]string{"CPAMI_CONFIG_FILE": p}), "linux"); err == nil || !strings.Contains(err.Error(), p) {
 		t.Errorf("want an error naming %s, got %v", p, err)
 	}
 }
