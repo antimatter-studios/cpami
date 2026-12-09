@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"strings"
 	"time"
 
 	"cpami/internal/accounts"
@@ -38,7 +39,7 @@ const (
 const usage = `usage: cpami <command> [options]
 
 commands:
-  serve    [--dashboard-url URL] [--gateway-url URL] run the dashboard and HTTP API (the default)
+  serve    [--dashboard-url URL] [--gateway-url URL] run the dashboard and HTTP API
   account list  [--usable] [--type NAME] [--provider NAME]
                                                    every account, as {as_of, accounts[]}
   account quota <id>                               one account; exit 1 if unknown
@@ -98,16 +99,15 @@ const Usage = usage
 func Run(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
 	r := &runner{out: stdout, err: stderr, getenv: getenv, goos: runtime.GOOS}
 	if len(args) == 0 {
-		fmt.Fprint(stderr, usage)
-		return ExitUsage
+		return r.offer("cpami needs a command:", commands)
 	}
 	switch args[0] {
 	case "help", "-h", "-help", "--help":
 		fmt.Fprint(stdout, usage)
 		return ExitOK
 	case "account":
-		if len(args) < 2 {
-			return r.usageErr("account needs a subcommand: list, quota, disable, enable, refresh or delete")
+		if len(args) < 2 || strings.HasPrefix(args[1], "-") {
+			return r.offer("account needs a subcommand:", accountCommands)
 		}
 		switch args[1] {
 		case "list":
@@ -123,7 +123,7 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		case "delete":
 			return r.accountDelete(args[2:])
 		}
-		return r.usageErr("unknown account subcommand %q (want list, quota, disable, enable, refresh or delete)", args[1])
+		return r.offer(fmt.Sprintf("%q is not an account subcommand. Use one of:", args[1]), accountCommands)
 	case "next", "pick": // pick is the old name
 		return r.next(args[1:])
 	case "health":
@@ -131,7 +131,7 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 	case "config":
 		return r.configCmd(args[1:])
 	}
-	return r.usageErr("unknown command %q", args[0])
+	return r.offer(fmt.Sprintf("%q is not a command. Use one of:", args[0]), commands)
 }
 
 type runner struct {
@@ -203,9 +203,11 @@ func (r *runner) registry(c *common) (*accounts.Registry, error) {
 	return reg, nil
 }
 
+// usageErr says what is wrong in one line and where the full help is, rather
+// than printing all of it: the reason is what the reader needs.
 func (r *runner) usageErr(format string, a ...any) int {
-	fmt.Fprintf(r.err, "cpami: "+format+"\n\n", a...)
-	fmt.Fprint(r.err, usage)
+	fmt.Fprintf(r.err, "cpami: "+format+"\n", a...)
+	fmt.Fprintln(r.err, "run `cpami help` for every command and option")
 	return ExitUsage
 }
 
@@ -241,6 +243,12 @@ func (r *runner) accountList(args []string) int {
 	if len(pos) > 0 {
 		return r.usageErr("account list takes no arguments, got %q", pos[0])
 	}
+	if code, ok := r.checkType("type", *typ); !ok {
+		return code
+	}
+	if code, ok := r.checkType("provider", *provider); !ok {
+		return code
+	}
 	reg, err := r.registry(c)
 	if err != nil {
 		return r.fail("%v", err)
@@ -271,8 +279,11 @@ func (r *runner) accountQuota(args []string) int {
 	if done {
 		return code
 	}
+	if len(pos) == 0 {
+		return r.offerAccounts("account quota needs an account id", c)
+	}
 	if len(pos) != 1 {
-		return r.usageErr("account quota needs exactly one account id")
+		return r.usageErr("account quota takes one account id, got %d", len(pos))
 	}
 	reg, err := r.registry(c)
 	if err != nil {
@@ -311,7 +322,13 @@ func (r *runner) next(args []string) int {
 		return r.usageErr("next takes no arguments, got %q", pos[0])
 	}
 	if *lines && *asJSON {
-		return r.usageErr("next: -lines and -json cannot be used together")
+		return r.usageErr("next: --lines and --json cannot be used together")
+	}
+	if code, ok := r.checkType("type", *typ); !ok {
+		return code
+	}
+	if code, ok := r.checkType("provider", *provider); !ok {
+		return code
 	}
 	filter := accounts.Filter{Type: *typ, Provider: *provider}
 	reg, err := r.registry(c)

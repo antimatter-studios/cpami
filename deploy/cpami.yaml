@@ -56,7 +56,7 @@ spec:
         - name: cpami
           image: registry.example/cpami:dev
           # Every interface in the pod, so the Service reaches it.
-          args: ["--dashboard-url", "http://0.0.0.0:8099"]
+          args: ["serve", "--dashboard-url", "http://0.0.0.0:8099"]
           ports:
             - name: http
               containerPort: 8099

@@ -225,8 +225,10 @@ func TestConfigUnknownKeyIsUsageError(t *testing.T) {
 		if code != ExitUsage || out != "" || !strings.Contains(errb, `"`+args[2]+`"`) {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q; want exit 2 naming the key", args, code, out, errb)
 		}
-		if !strings.Contains(errb, "(known: gateway-url, management-key, dashboard-url)") {
-			t.Errorf("%v: the error must list the three known keys: %q", args, errb)
+		for _, key := range []string{"gateway-url", "management-key", "dashboard-url"} {
+			if !strings.Contains(errb, key) {
+				t.Errorf("%v: the error must list the known key %s: %q", args, key, errb)
+			}
 		}
 	}
 	if _, err := os.Stat(p); !os.IsNotExist(err) {

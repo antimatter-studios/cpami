@@ -101,7 +101,7 @@ func TestVersionSubcommandTakesNoArguments(t *testing.T) {
 }
 
 func TestServeUsageErrors(t *testing.T) {
-	for _, args := range [][]string{{"-nope"}, {"serve", "stray"}, {"serve", "-nope"}} {
+	for _, args := range [][]string{{"-nope"}, {"--dashboard-url", "http://127.0.0.1:0"}, {"serve", "stray"}, {"serve", "-nope"}} {
 		if code, _, _ := runMain(args...); code != 2 {
 			t.Errorf("cpami %v: exit %d, want 2", args, code)
 		}

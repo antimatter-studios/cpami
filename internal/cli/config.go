@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"strings"
 
 	"cpami/internal/config"
 )
@@ -13,14 +14,14 @@ import (
 // not the effective settings. get and list show what the file holds, so a value
 // the environment overrides still reads as the file has it.
 func (r *runner) configCmd(args []string) int {
-	if len(args) == 0 {
-		return r.usageErr("config needs a subcommand: path, list, get, set or unset")
+	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+		return r.offer("config needs a subcommand:", configCommands)
 	}
 	sub := args[0]
 	switch sub {
 	case "path", "list", "get", "set", "unset":
 	default:
-		return r.usageErr("unknown config subcommand %q (want path, list, get, set or unset)", sub)
+		return r.offer(fmt.Sprintf("%q is not a config subcommand. Use one of:", sub), configCommands)
 	}
 
 	fs := flag.NewFlagSet("cpami config "+sub, flag.ContinueOnError)
@@ -40,6 +41,23 @@ func (r *runner) configCmd(args []string) int {
 	// list, so show every one of them, set or not, with the secret masked.
 	if (sub == "get" || sub == "set") && len(pos) == 0 {
 		return r.configShow(*flagPath)
+	}
+
+	if sub == "unset" && len(pos) == 0 {
+		return r.offer("config unset needs a key:", configKeys())
+	}
+	// set KEY with no value: say what the key is for and what it holds now.
+	if sub == "set" && len(pos) == 1 {
+		key, ok := config.Lookup(pos[0])
+		if !ok {
+			return r.configArgErr(&config.UnknownKeyError{Name: pos[0]})
+		}
+		f, err := config.Load(config.ResolvePath(*flagPath, r.getenv, r.goos))
+		if err != nil {
+			return r.fail("%v", err)
+		}
+		current, set := f.Get(key.Name)
+		return r.offerValue(key, current, set)
 	}
 
 	want := map[string]int{"path": 0, "list": 0, "get": 1, "set": 2, "unset": 1}[sub]
@@ -142,11 +160,19 @@ func (r *runner) configShow(flagPath string) int {
 }
 
 // configArgErr reports a key or value the config does not accept: a usage error
-// that names the key, never the value, without the full usage text.
+// that names the key, never the value. An unknown key is answered with the keys
+// there are.
 func (r *runner) configArgErr(err error) int {
 	var uk *config.UnknownKeyError
 	var ve *config.ValueError
-	if errors.As(err, &uk) || errors.As(err, &ve) {
+	if errors.As(err, &uk) {
+		why := fmt.Sprintf("%q is not a config key. Use one of:", uk.Name)
+		if now, ok := config.Renamed(uk.Name); ok {
+			why = fmt.Sprintf("config key %q is now %q. The keys are:", uk.Name, now)
+		}
+		return r.offer(why, configKeys())
+	}
+	if errors.As(err, &ve) {
 		fmt.Fprintf(r.err, "cpami: %v\n", err)
 		return ExitUsage
 	}

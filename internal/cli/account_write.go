@@ -28,8 +28,11 @@ func (r *runner) accountWrite(verb string, args []string, do func(cx context.Con
 	if done {
 		return code
 	}
+	if len(pos) == 0 {
+		return r.offerAccounts("account "+verb+" needs an account id", c)
+	}
 	if len(pos) != 1 {
-		return r.usageErr("account %s needs exactly one account id", verb)
+		return r.usageErr("account %s takes one account id, got %d", verb, len(pos))
 	}
 	id := pos[0]
 	// The confirmation is checked first and costs no request, so a script that

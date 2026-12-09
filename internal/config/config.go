@@ -62,6 +62,12 @@ var renamed = map[string]string{
 	"dashboard":      "dashboard-url",
 }
 
+// Renamed says what an old key is called now.
+func Renamed(name string) (string, bool) {
+	now, ok := renamed[name]
+	return now, ok
+}
+
 var (
 	byName = map[string]Key{}
 	byEnv  = map[string]Key{}
