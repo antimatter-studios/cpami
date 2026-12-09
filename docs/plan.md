@@ -1,0 +1,101 @@
+# Overnight plan: CPAMI at `/dashboard` on the public host
+
+**Goal.** CPAMI runs at `https://ai.homelab.antimatter-studios.com/dashboard`,
+reads every account the gateway holds, and works well enough to replace the
+gateway's own panel full time. This file is the state: each run takes the first
+unchecked item, does it, and ticks it or says why it cannot.
+
+A scheduled prompt runs every 15 minutes. It never fakes a check: a public
+answer is a `curl`, and an item that needs an access I do not have is marked
+**blocked** with the exact command and the reason, not skipped silently.
+
+## What "done" means
+
+- [ ] `https://ai.homelab.antimatter-studios.com/dashboard` answers `401` and the
+      sign-in card to an unauthenticated visitor, and the dashboard after signing in.
+- [ ] All four accounts are live on the public host with a typed quota: claude and
+      codex (gateway auth files), openrouter (credits through `api-call`),
+      openscale (plan through `api-call`, with live lanes).
+- [ ] Every action works on the public host: `next`, disable/enable, refresh,
+      delete, add an account, sign in, sign out, the OpenScale sign-in, the pulse.
+- [ ] The cookie is `Secure` behind TLS, the page carries no secret, an
+      unauthenticated request gets only the login card, and no header or log leaks an
+      account identity.
+- [ ] `go test -race ./...` is green and a smoke script covers every route.
+
+## Phase 0 — how `/dashboard` reaches CPAMI (the blocker)
+
+The host resolves to a VPS (`158.220.100.6`, `213.136.70.151`) that serves the
+gateway itself on `443`. CPAMI is not on it:
+
+```
+GET https://ai.homelab.antimatter-studios.com/healthz   -> 200
+GET https://ai.homelab.antimatter-studios.com/dashboard -> 404 (Gin, x-content-type-options: nosniff)
+GET https://cpami.homelab.antimatter-studios.com/       -> 404 (the same Gin server)
+ssh chris@158.220.100.6  -> Permission denied (publickey,password)
+ssh chris@213.136.70.151 -> Permission denied (publickey,password)
+```
+
+So there is no host routing and no proxy in front of the gateway, and the VPS
+refuses SSH with both keys in `~/.ssh`.
+
+- [ ] **P0.1** Ask for one of: SSH access to the VPS, the reverse-proxy config, or
+      a gateway route that forwards `/dashboard`. Nothing can be published without one.
+- [ ] **P0.2** If the gateway can host it: confirm its routing/static support and
+      add `/dashboard` → CPAMI. The gateway is the owner's; a change there is his call.
+- [ ] **P0.3** If a proxy is in front: route `/dashboard` → the homelab tunnel
+      (`ssh -R 8099`) or a CPAMI container, with TLS and the same cookie domain.
+- [ ] **P0.4** Once routed: `curl -si https://…/dashboard` returns `401` and the
+      sign-in card, and `curl -si https://…/healthz` returns `200`.
+
+## Phase 1 — local parity against the live gateway
+
+The gateway answered `200` at the start of this plan, so everything here is
+verifiable now.
+
+- [ ] **P1.1** `cpami account list` on the live gateway: four accounts, typed
+      quotas, `source` gateway for all four, `status` correct.
+- [ ] **P1.2** `cpami next` and `pick`: one answer, the `--account` override, 3
+      when nothing is usable.
+- [ ] **P1.3** The pages: `/` and `/accounts` render every account, no overflow at
+      360px, the swaps do not touch focus.
+- [ ] **P1.4** The account writes: disable, enable, refresh, delete (on a
+      throwaway credential), and add an account through the OAuth flow.
+- [ ] **P1.5** The sign-in: `/login` with the key, the session survives a restart,
+      `/logout` clears it, a 401 on a write goes to the login page.
+- [ ] **P1.6** OpenScale: the device flow, live lanes, sign out.
+- [ ] **P1.7** The pulse: `/api/pulse` answers, the number moves, a failed poll
+      keeps the last drawing.
+
+## Phase 2 — security, before it is public
+
+- [ ] **P2.1** An unauthenticated request to `/`, `/accounts`, `/fragment` and
+      every `/api` route is `401`, and only `/login` and `/healthz` answer without
+      a session.
+- [ ] **P2.2** The cookie is `Secure`, `HttpOnly`, `SameSite=Strict` behind TLS,
+      and its value is a signed token, not a hash of the key.
+- [ ] **P2.3** No secret in any page, JSON, error or log: a planted key is never
+      echoed (issue #12 covers this; re-check on the public host).
+- [ ] **P2.4** No account identity in an unauthenticated response: no email, no
+      provider count, no quota figure.
+- [ ] **P2.5** `X-Forwarded-For` is not trusted; the gate uses only the socket.
+- [ ] **P2.6** The login has a rate limit, and a wrong key costs no gateway call.
+- [ ] **P2.7** Security headers on every page: `Content-Security-Policy`,
+      `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`.
+- [ ] **P2.8** No open redirect on `/login`, and no key in a URL.
+
+## Phase 3 — a full replacement for the gateway panel
+
+- [ ] **P3.1** Cooldowns and failure reasons on every account (#15).
+- [ ] **P3.2** Routing panel with ETag (#9), priority and weight (#10).
+- [ ] **P3.3** The allowlisted settings panel (#11).
+- [ ] **P3.4** The remaining parity items (#14, #16–#21).
+
+## Rules for each run
+
+- Take the first unchecked item, in order, and do it.
+- A public claim is a `curl` in the same run; never say "should work".
+- An item that needs access I do not have is marked **blocked** with the exact
+  command tried and its answer, then the next item is taken.
+- Commit through a PR on `main`; never push to `main`.
+- Every change is an issue first, then a PR that names it.
