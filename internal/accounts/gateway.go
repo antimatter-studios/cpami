@@ -233,12 +233,22 @@ func credentialCooldown(cs []struct {
 	return ""
 }
 
+// ErrNoGateway and ErrNoKey say which required setting is missing and how to set
+// it, so the first run on a new machine says what to do.
+var (
+	ErrNoGateway = errors.New("gateway-url is not set: run `cpami config set gateway-url <url>` or set CPAMI_GATEWAY_URL")
+	ErrNoKey     = errors.New("management-key is not set: put it in the config file (`cpami config path`) or set CPAMI_MANAGEMENT_KEY")
+)
+
 // Health checks that the gateway answers and accepts the configured management
 // key. It is the same call the account list depends on, so "ok" means a list
 // would work.
 func (r *Registry) Health(ctx context.Context) error {
+	if r.GatewayURL == "" {
+		return ErrNoGateway
+	}
 	if r.GatewayKey == "" {
-		return errors.New("CPAMI_MANAGEMENT_KEY is not set")
+		return ErrNoKey
 	}
 	return r.Verify(ctx, r.GatewayKey)
 }
@@ -248,7 +258,7 @@ func (r *Registry) Health(ctx context.Context) error {
 // the key itself is never stored or returned.
 func (r *Registry) Verify(ctx context.Context, key string) error {
 	if r.GatewayURL == "" {
-		return errors.New("gateway URL is not set")
+		return ErrNoGateway
 	}
 	if key == "" {
 		return errors.New("no key to verify")

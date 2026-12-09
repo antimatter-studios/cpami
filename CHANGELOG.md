@@ -6,6 +6,21 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- **No default gateway.** cpami is public, so a built-in gateway address published
+  where one gateway lives. `gateway-url` is now required, and a command without one
+  says how to set it: `cpami config set gateway-url <url>` or `CPAMI_GATEWAY_URL`.
+- **Config keys renamed and cut to three:** `gateway` is `gateway-url`,
+  `management_key` is `management-key`, and `addr` and `dashboard` are one key,
+  `dashboard-url`: where `cpami serve` runs, which it listens on (default
+  `http://127.0.0.1:8099`, this machine only). A file with an old name is refused
+  with the new one. `CPAMI_ADDR` is gone; `CPAMI_DASHBOARD_URL` replaces it.
+- **Flags renamed to match:** `--gateway-url/-g` and `--dashboard-url/-d` (serve)
+  replace `--gateway` and `--addr/-a`.
+- **`cpami config get` describes every key**: its value or default, what it is
+  for, and whether the environment overrides it.
+
 ### Added
 
 - **Manage an account from the Accounts page and over HTTP.** `PATCH

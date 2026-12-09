@@ -103,9 +103,10 @@ func (r *runner) configCmd(args []string) int {
 	return ExitOK
 }
 
-// configShow prints the file's path and every key it can hold, one per line:
-// the value, or "(not set)", and the environment variable that overrides it. The
-// management key is masked; `config list --reveal` is still the only way to print it.
+// configShow prints the file's path and every key it can hold: the value, the
+// default when the file does not set it, or "(not set)", then what the key is
+// for and the environment variable that overrides it. The management key is
+// masked; `config list --reveal` is still the only way to print it.
 func (r *runner) configShow(flagPath string) int {
 	path := config.ResolvePath(flagPath, r.getenv, r.goos)
 	if path == "" {
@@ -123,14 +124,18 @@ func (r *runner) configShow(flagPath string) int {
 	fmt.Fprintf(r.out, "config file: %s\n\n", path)
 	for _, s := range settings {
 		value := s.Value
-		if !s.Set {
+		switch {
+		case s.Set:
+		case s.Key.Default != "":
+			value = s.Key.Default + " (default)"
+		default:
 			value = "(not set)"
 		}
-		note := ""
+		fmt.Fprintf(r.out, "  %-*s  %s\n", width, s.Key.Name, value)
+		fmt.Fprintf(r.out, "  %-*s  %s\n", width, "", s.Key.Description)
 		if r.getenv(s.Key.Env) != "" {
-			note = "  [" + s.Key.Env + " overrides this]"
+			fmt.Fprintf(r.out, "  %-*s  %s is set and overrides this\n", width, "", s.Key.Env)
 		}
-		fmt.Fprintf(r.out, "  %-*s  %s%s\n", width, s.Key.Name, value, note)
 	}
 	fmt.Fprintf(r.out, "\nset one:   cpami config set <key> <value>\nread one:  cpami config get <key>\n")
 	return ExitOK

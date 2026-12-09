@@ -8,16 +8,16 @@
 # cookie holding that hash instead of the key. /healthz stays open for the probes.
 #
 # The key lives in the config file, mounted from a Secret at
-# /etc/cpami/config.json (four keys at most; see the README):
+# /etc/cpami/config.json (three keys at most; see the README):
 #
-#   {"gateway": "http://cliproxyapi.ai-gateway.svc.cluster.local:8317",
-#    "management_key": "<64-hex>"}
+#   {"gateway-url": "http://cliproxyapi.ai-gateway.svc.cluster.local:8317",
+#    "management-key": "<64-hex>"}
 #
 #   kubectl -n ai-gateway create secret generic cpami-config \
 #     --from-file=config.json=<path to that file>
 #
 # The image is `FROM scratch` with the binary only, so it has no CA bundle at
-# all. That is why `gateway` must be the in-cluster plain-HTTP Service and not the
+# all. That is why `gateway-url` must be the in-cluster plain-HTTP Service and not the
 # https:// ingress name: CPAMI makes exactly one outbound call, to the gateway.
 # If you ever point it at an HTTPS gateway, add a CA bundle from a ConfigMap and
 # set SSL_CERT_FILE; nothing else needs one.
@@ -55,7 +55,8 @@ spec:
       containers:
         - name: cpami
           image: registry.example/cpami:dev
-          args: ["-addr", ":8099"]
+          # Every interface in the pod, so the Service reaches it.
+          args: ["--dashboard-url", "http://0.0.0.0:8099"]
           ports:
             - name: http
               containerPort: 8099

@@ -5,9 +5,6 @@ import (
 	"strconv"
 )
 
-// DefaultGatewayURL is the homelab CLIProxyAPI gateway.
-const DefaultGatewayURL = "https://ai.homelab.antimatter-studios.com"
-
 // ConfigureFromEnv reads CPAMI's settings through getenv, so the server and the
 // CLI configure a Registry the same way. getenv is os.Getenv, or the lookup that
 // config.Layered builds, which answers from the environment first and the local
@@ -19,7 +16,7 @@ const DefaultGatewayURL = "https://ai.homelab.antimatter-studios.com"
 // names below (the OpenScale URL, the lane fallback and the sign-in file) are
 // environment only: they are not config keys.
 func (r *Registry) ConfigureFromEnv(getenv func(string) string) {
-	r.GatewayURL = firstNonEmpty(getenv("CPAMI_GATEWAY_URL"), DefaultGatewayURL)
+	r.GatewayURL = getenv("CPAMI_GATEWAY_URL") // no default: cpami is public, and a default would publish an address
 	r.GatewayKey = getenv("CPAMI_MANAGEMENT_KEY")
 	r.OpenScaleURL = getenv("CPAMI_OPENSCALE_URL")
 	r.SessionFile = SessionPath(getenv, runtime.GOOS)

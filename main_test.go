@@ -58,10 +58,11 @@ func TestServeUsageErrors(t *testing.T) {
 	}
 }
 
-// addr is a config key: flag > CPAMI_ADDR > the file > :8099.
+// serve listens on the dashboard URL's host and port:
+// flag > CPAMI_DASHBOARD_URL > the file > http://127.0.0.1:8099.
 func TestListenAddrPrecedence(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
-	if err := os.WriteFile(p, []byte(`{"addr": ":8100"}`), 0o600); err != nil {
+	if err := os.WriteFile(p, []byte(`{"dashboard-url": "http://0.0.0.0:8100"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	layered := func(env map[string]string) func(string) string {
@@ -77,27 +78,33 @@ func TestListenAddrPrecedence(t *testing.T) {
 		env        map[string]string
 		want       string
 	}{
-		{"the file's addr", "", nil, ":8100"},
-		{"the environment beats the file", "", map[string]string{"CPAMI_ADDR": "127.0.0.1:9"}, "127.0.0.1:9"},
-		{"the flag beats both", ":7", map[string]string{"CPAMI_ADDR": "127.0.0.1:9"}, ":7"},
+		{"the file's dashboard-url", "", nil, "0.0.0.0:8100"},
+		{"the environment beats the file", "", map[string]string{"CPAMI_DASHBOARD_URL": "http://127.0.0.1:9"}, "127.0.0.1:9"},
+		{"the flag beats both", "http://localhost:7", map[string]string{"CPAMI_DASHBOARD_URL": "http://127.0.0.1:9"}, "localhost:7"},
+		{"no port: the scheme's", "https://cpami.example", nil, "cpami.example:443"},
 	}
 	for _, c := range cases {
-		if got := listenAddr(c.flag, layered(c.env)); got != c.want {
-			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		if got, err := listenAddr(c.flag, layered(c.env)); err != nil || got != c.want {
+			t.Errorf("%s: %q, %v; want %q", c.name, got, err, c.want)
 		}
 	}
-	if got := listenAddr("", func(string) string { return "" }); got != ":8099" {
-		t.Errorf("default = %q, want :8099", got)
+	if got, err := listenAddr("", func(string) string { return "" }); err != nil || got != "127.0.0.1:8099" {
+		t.Errorf("default = %q, %v; want 127.0.0.1:8099 (this machine only)", got, err)
+	}
+	for _, bad := range []string{":8099", "127.0.0.1:8099", "ftp://x:1", "http://"} {
+		if _, err := listenAddr(bad, func(string) string { return "" }); err == nil {
+			t.Errorf("listenAddr(%q) must be refused: a dashboard-url is an http(s) URL", bad)
+		}
 	}
 }
 
 // An invalid config file stops the server before it listens.
 func TestServeRefusesAnInvalidConfig(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
-	if err := os.WriteFile(p, []byte("{\n \"management_key\": SECRET-VALUE\n}\n"), 0o600); err != nil {
+	if err := os.WriteFile(p, []byte("{\n \"management-key\": SECRET-VALUE\n}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	code, out, errb := runMain("serve", "-config", p, "-addr", "127.0.0.1:0")
+	code, out, errb := runMain("serve", "-config", p, "--dashboard-url", "http://127.0.0.1:0")
 	if code != 1 || out != "" || !strings.Contains(errb, p) || !strings.Contains(errb, "line 2") || strings.Contains(errb, "SECRET") {
 		t.Errorf("exit %d, stdout %q, stderr %q; want exit 1 naming %s and line 2, with no value", code, out, errb, p)
 	}
