@@ -405,47 +405,51 @@ func TestAuthRefusesAnythingElse(t *testing.T) {
 	}
 }
 
-// The loopback interface is exempt, so the browser on the same machine and the
-// screenshot history need no key. The exemption reads RemoteAddr, so a forwarded
-// request is judged by the address of the proxy that forwarded it.
-func TestLoopbackIsExempt(t *testing.T) {
+// Nothing is exempt, not even loopback: a request with no key or session gets
+// 401 and the login form, so no account data reaches an unauthenticated caller.
+func TestNothingIsExempt(t *testing.T) {
 	reg, srv := fixtureRegistry(t)
 	h := New(reg)
-	for _, addr := range []string{"127.0.0.1:50000", "[::1]:50000"} {
-		req := httptest.NewRequest(http.MethodGet, unserved, nil)
-		req.RemoteAddr = addr
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, req)
-		if rec.Code != passed {
-			t.Errorf("%s with no key: %d, want %d (past the gate)", addr, rec.Code, passed)
-		}
-	}
-	if reqs := srv.Requests(); len(reqs) != 0 {
-		t.Errorf("loopback must be answered without asking the gateway: %v", reqs)
-	}
-	// The exemption is read-only: a write over loopback still needs the key.
-	for _, m := range []struct{ method, path string }{
-		{"POST", "/api/pick"},
-		{"POST", "/api/next"},
-		{"POST", "/fragment"},
-		{"DELETE", "/api/accounts/claude:alice@example.com"},
+	for _, m := range []struct{ method, path, addr string }{
+		{"GET", "/", "127.0.0.1:50000"},
+		{"GET", "/accounts", "[::1]:50000"},
+		{"GET", "/fragment?page=dashboard", "127.0.0.1:50000"},
+		{"GET", "/api/accounts", "127.0.0.1:50000"},
+		{"GET", "/api/accounts/claude:alice@example.com", "127.0.0.1:50000"},
+		{"POST", "/api/pick", "127.0.0.1:50000"},
+		{"POST", "/api/next", "127.0.0.1:50000"},
+		{"POST", "/fragment", "127.0.0.1:50000"},
+		{"PATCH", "/api/accounts/claude:alice@example.com", "127.0.0.1:50000"},
+		{"DELETE", "/api/accounts/claude:alice@example.com", "127.0.0.1:50000"},
 	} {
 		req := httptest.NewRequest(m.method, m.path, nil)
-		req.RemoteAddr = "127.0.0.1:50000"
+		req.RemoteAddr = m.addr
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, req)
 		if rec.Code != http.StatusUnauthorized {
-			t.Errorf("%s %s over loopback with no key: %d, want 401", m.method, m.path, rec.Code)
+			t.Errorf("%s %s from %s with no key: %d, want 401", m.method, m.path, m.addr, rec.Code)
 		}
 	}
-	// A header cannot claim to be loopback.
-	req := httptest.NewRequest(http.MethodGet, unserved, nil)
-	req.RemoteAddr = "192.0.2.7:4000"
-	req.Header.Set("X-Forwarded-For", "127.0.0.1")
+	// The page answers with the login form, not the dashboard.
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.RemoteAddr = "127.0.0.1:50000"
+	req.Header.Set("Accept", "text/html")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
+	body := rec.Body.String()
 	if rec.Code != http.StatusUnauthorized {
-		t.Errorf("X-Forwarded-For must not grant anything: %d, want 401", rec.Code)
+		t.Errorf("the page with no session: %d, want 401", rec.Code)
+	}
+	if !strings.Contains(body, `name="key"`) {
+		t.Errorf("the page with no session must be the login form:\n%s", body)
+	}
+	for _, gone := range []string{"Dashboard", "Accounts<", "assets-locked"} {
+		if strings.Contains(body, gone) {
+			t.Errorf("the login answer must not carry %q", gone)
+		}
+	}
+	if reqs := srv.Requests(); len(reqs) != 0 {
+		t.Errorf("a refused request must not ask the gateway: %v", reqs)
 	}
 }
 

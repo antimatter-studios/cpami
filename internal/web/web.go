@@ -21,9 +21,7 @@ import (
 	"fmt"
 	"html/template"
 	"math"
-	"net"
 	"net/http"
-	"net/netip"
 	"sort"
 	"strings"
 	"sync"
@@ -73,14 +71,11 @@ type gate struct {
 // check returns 200 when the request may proceed, 401 when its key is missing,
 // wrong or refused by the gateway, and 503 when the gateway could not be asked.
 //
-// A request from the loopback interface may read without a key, so the browser on
-// the same machine and the screenshot history work. A write over loopback still
-// needs the key: the exemption is limited to GET and HEAD, so there is no
-// unauthenticated write path.
+// There is no exemption, not even over loopback: a request without the key or a
+// session gets the login form and nothing else, so no account list, no quota and
+// no signed-out panel is ever sent to an unauthenticated caller. /healthz and
+// /login are the two paths this gate does not cover.
 func (g *gate) check(r *http.Request, reg *accounts.Registry) int {
-	if loopback(r) && readOnly(r.Method) {
-		return http.StatusOK
-	}
 	key, ok := bearer(r)
 	if !ok {
 		// A browser carries the session cookie the login form set, so the page
@@ -142,18 +137,6 @@ func bearer(r *http.Request) (string, bool) {
 // readOnly reports whether a method only reads.
 func readOnly(method string) bool {
 	return method == http.MethodGet || method == http.MethodHead
-}
-
-// loopback reports whether the request reached this process over the loopback
-// interface. It reads RemoteAddr, which a client cannot set, so a forwarded
-// request is judged by the address of the proxy that forwarded it.
-func loopback(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	ip, err := netip.ParseAddr(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"))
-	return err == nil && ip.IsLoopback()
 }
 
 // New builds the handler.

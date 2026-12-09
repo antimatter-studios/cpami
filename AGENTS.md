@@ -80,7 +80,8 @@ Every visual change leaves two screenshots in `docs/history/`:
   sign-in. It never writes the gateway's config, a provider key or a token. An
   API-key account (OpenRouter, OpenScale) comes from that config, so a write on it
   is `501`. A new write follows the same rules: typed route, management key even
-  over loopback, id resolved from a fresh read of the list, never from the path.
+  over loopback (there is no exemption), id resolved from a fresh read of the
+  list, never from the path.
 - Tests live beside the package and run with `go test ./...`; a template change
   needs the template test to pass before it is committed.
 

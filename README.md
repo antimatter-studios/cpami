@@ -124,15 +124,14 @@ the file with an editor or use the environment.
 
 ### Authentication
 
-Every path except `/healthz` needs `Authorization: Bearer <management key>`, the
-same key CPAMI is configured with (`management_key`). There is no second token
-and no exemption for the cluster network.
+Every path except `/healthz` and `/login` needs `Authorization: Bearer
+<management key>` — the same key CPAMI is configured with (`management_key`) — or
+the session cookie the login form sets. There is no second token.
 
-A read (`GET` or `HEAD`) from the loopback interface is exempt, so the browser on
-the same machine works without a key; the exemption reads `RemoteAddr`, so a
-header cannot claim it, and it stops at anything behind a proxy. A write is never
-exempt, even over loopback. A missing key, a key that is not the configured one,
-or a malformed header is `401` with `WWW-Authenticate: Bearer`.
+There is no exemption, not even over loopback: a request with no key and no session
+is `401` with `WWW-Authenticate: Bearer`, and a browser asking for the page gets
+**the login form and nothing else** — no account list, no quota, no signed-out
+panel, no page shell. `/healthz` and `/login` are the two paths outside the gate.
 
 CPAMI checks the key against the gateway once (`GET /v0/management/auth-files`,
 the call `health` makes) and keeps only the SHA-256 of the verified key in memory;
@@ -363,8 +362,7 @@ Each of the three routes:
   is `403`, and `PATCH` needs a JSON body of exactly `{"disabled": true|false}`.
 
 They follow the same rules as every write CPAMI may add: the one management key,
-method-restricted routes, and no unauthenticated path; the loopback exemption
-covers reads only, and `/healthz` never changes anything.
+method-restricted routes, and no unauthenticated path, not even over loopback.
 
 ## Deploy
 
