@@ -2,9 +2,10 @@ root = "."
 tmp_dir = "/tmp/cpami-air"
 
 [build]
-  cmd = "go build -trimpath -o /tmp/cpami-air/cpami ."
-  bin = "/tmp/cpami-air/cpami"
-  args_bin = ["serve"]
+  # The run command is a wrapper, because this air does not pass args_bin:
+  # the binary takes "serve" and nothing else starts a listener.
+  cmd = "go build -trimpath -o /tmp/cpami-air/cpami . && printf '#!/bin/sh\\nexec /tmp/cpami-air/cpami serve \"$@\"\\n' > /tmp/cpami-air/run && chmod +x /tmp/cpami-air/run"
+  bin = "/tmp/cpami-air/run"
   include_ext = ["go", "html", "mod"]
   exclude_dir = ["deploy", ".git", "tmp"]
   delay = 800
