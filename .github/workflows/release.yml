@@ -37,6 +37,9 @@ jobs:
             exit 1
           fi
           echo "file=$RUNNER_TEMP/notes.md" >> "$GITHUB_OUTPUT"
+      # goreleaser runs syft for the SBOMs (.goreleaser.yaml `sboms`); the runner
+      # image does not ship it.
+      - uses: anchore/sbom-action/download-syft@v0
       - uses: goreleaser/goreleaser-action@v6
         with:
           distribution: goreleaser

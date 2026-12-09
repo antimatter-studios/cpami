@@ -6,6 +6,19 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.1] — 2026-12-09
+
+The first release that publishes binaries: 0.1.0 was tagged, but its release job
+stopped before anything was uploaded.
+
+### Fixed
+
+- **The release job installs `syft`**, which goreleaser needs for the SBOMs. Without
+  it the job failed after building, so no GitHub release was created.
+- **`TestAccountList` no longer fails at random.** OpenRouter and OpenScale report
+  `observed_at` as the time the gateway read them, so two reads that crossed a second
+  boundary differed. The test now ignores `observed_at`, as it already ignored `as_of`.
+
 ## [0.1.0] — 2026-12-09
 
 The first public release: one list of every agent account, a typed quota, and a
