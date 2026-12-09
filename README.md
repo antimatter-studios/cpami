@@ -34,11 +34,12 @@ Homebrew, Windows, and setting up the management key on each:
 ## Run
 
 ```sh
+export CPAMI_GATEWAY_URL=https://gateway.example   # the CLIProxyAPI gateway; required, no default
 export CPAMI_MANAGEMENT_KEY=...      # gateway /v0/management secret (64 hex, bare); the one secret
 export CPAMI_OPENSCALE_LANES=2       # optional, environment only; lanes when the plan does not say, default 2
 export CPAMI_OPENSCALE_SESSION=...   # optional, environment only; where the OpenScale sign-in is kept (default openscale.json beside the config file)
 
-go run . --addr :8099
+go run . --dashboard-url http://127.0.0.1:8099
 ```
 
 There is no provider key and no CPAMI token. OpenRouter and OpenScale are read
@@ -58,44 +59,49 @@ profile full of keys. The file is `$XDG_CONFIG_HOME/cpami/config.json`, else
 a file that is not valid JSON, or has an unknown key, stops the command with
 exit 1 and names the path and line, never a value.
 
-There are exactly four keys:
+There are exactly three keys:
 
 ```json
 {
-  "dashboard": "https://cpami.homelab.antimatter-studios.com",
-  "gateway": "https://ai.homelab.antimatter-studios.com",
-  "management_key": "…",
-  "addr": ":8099"
+  "gateway-url": "https://gateway.example",
+  "management-key": "…",
+  "dashboard-url": "http://127.0.0.1:8099"
 }
 ```
 
-| Key | Environment variable | What it is |
-|---|---|---|
-| `dashboard` | `CPAMI_DASHBOARD_URL` | CPAMI's own URL |
-| `gateway` | `CPAMI_GATEWAY_URL` | the CLIProxyAPI gateway CPAMI reads |
-| `management_key` | `CPAMI_MANAGEMENT_KEY` | the gateway's management secret, and the bearer CPAMI's own API asks for; the only secret |
-| `addr` | `CPAMI_ADDR` | the address `serve` listens on |
+| Key | Environment variable | Default | What it is |
+|---|---|---|---|
+| `gateway-url` | `CPAMI_GATEWAY_URL` | none; required | the CLIProxyAPI gateway CPAMI reads |
+| `management-key` | `CPAMI_MANAGEMENT_KEY` | none; required | the gateway's management secret, and the bearer CPAMI's own API asks for; the only secret |
+| `dashboard-url` | `CPAMI_DASHBOARD_URL` | `http://127.0.0.1:8099` | where `cpami serve` runs the dashboard; it listens on this URL's host and port |
 
-`dashboard`, `gateway` and `addr` are not secrets. `management_key` is the only
-one: `config list` shows its first four characters and then stars. Five keys the file used to accept
+There is deliberately no default gateway: CPAMI is public, and a built-in
+address would publish where someone's gateway lives. A command that needs the
+gateway and has no `gateway-url` says how to set one. `dashboard-url` defaults to
+this machine only; `http://0.0.0.0:8099` listens on every interface.
+
+`gateway-url` and `dashboard-url` are not secrets. `management-key` is the only
+one: `config get` and `config list` show its first four characters and then
+stars. A file that still uses an old name (`gateway`, `management_key`, `addr`,
+`dashboard`) is refused with the new name. Five keys the file used to accept
 (`token`, `openrouter_key`, `openscale_key`, `openscale_lanes`, `claims_file`) are
 gone, and a file that still holds one stops the command like any other unknown
 key. The OpenScale lane fallback is read from the environment only
 (`CPAMI_OPENSCALE_LANES`).
 
-Each setting comes from the first of: the flag (`--gateway`, `--addr`, `--config`),
-the environment variable, the config file, the default (`:8099` for `addr`). The
+Each setting comes from the first of: the flag (`--gateway-url`, `--dashboard-url`,
+`--config`), the environment variable, the config file, the default. The
 file never overrides the environment, so a deployment that sets only variables
 behaves as before.
 
 ```sh
 cpami config path                      # where the file is, whether or not it exists
-cpami config set gateway https://ai.homelab.antimatter-studios.com
-cpami config get                       # every key, set or not, with the key masked (also: config set)
+cpami config set gateway-url https://gateway.example
+cpami config get                       # every key with its value or default and what it is for; the key masked (also: config set)
 cpami config list                      # what the file holds, as JSON; the key shows as abcd****
 cpami config list --reveal             # the only way to print it
-cpami config get gateway               # the raw value, one line; exit 1 and "unset: gateway" if unset
-cpami config unset gateway             # exit 0 even when it was not set
+cpami config get gateway-url           # the raw value, one line; exit 1 and "unset: gateway-url" if unset
+cpami config unset gateway-url         # exit 0 even when it was not set
 ```
 
 An unknown key is exit 2, and the error lists the four known ones. `set` writes

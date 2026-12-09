@@ -2,8 +2,9 @@
 // CPAMI_* environment variables, kept in one JSON file so a laptop does not need
 // a shell profile full of keys.
 //
-// There are exactly four keys: CPAMI's own URL and listen address (dashboard,
-// addr) and the gateway CPAMI reads (gateway, management_key). management_key is
+// There are exactly three keys: the gateway CPAMI reads (gateway-url,
+// management-key) and where CPAMI's own dashboard runs (dashboard-url, whose host
+// and port cpami serve listens on). management-key is
 // the only secret, and it is also the bearer CPAMI asks of its own callers: there
 // is no separate CPAMI token. No provider key lives in the file: every provider
 // is read through the gateway. The file adds no endpoint to the gateway.
@@ -36,17 +37,29 @@ import (
 // Key is one setting. Name is the JSON key; Env is the environment variable that
 // overrides it. Every value is a string.
 type Key struct {
-	Name   string
-	Env    string
-	Secret bool // redacted by List unless revealed
-	Path   bool // a file path; a leading ~ means the home directory
+	Name        string
+	Env         string
+	Secret      bool   // redacted by List unless revealed
+	Path        bool   // a file path; a leading ~ means the home directory
+	Default     string // what applies when nothing sets it; empty: no default
+	Description string // one line, shown by config get
 }
 
+// There is deliberately no default gateway: cpami is public, and a built-in
+// address would publish where someone's gateway lives.
 var keys = []Key{
-	{Name: "dashboard", Env: "CPAMI_DASHBOARD_URL"},
-	{Name: "gateway", Env: "CPAMI_GATEWAY_URL"},
-	{Name: "management_key", Env: "CPAMI_MANAGEMENT_KEY", Secret: true},
-	{Name: "addr", Env: "CPAMI_ADDR"},
+	{Name: "gateway-url", Env: "CPAMI_GATEWAY_URL", Description: "URL of the CLIProxyAPI gateway cpami reads; required"},
+	{Name: "management-key", Env: "CPAMI_MANAGEMENT_KEY", Secret: true, Description: "the gateway's management key; required"},
+	{Name: "dashboard-url", Env: "CPAMI_DASHBOARD_URL", Default: "http://127.0.0.1:8099", Description: "where cpami serve runs the dashboard; it listens on this URL's host and port"},
+}
+
+// renamed maps a key cpami no longer accepts to what replaced it, so an old
+// file is told what to change instead of only that the key is unknown.
+var renamed = map[string]string{
+	"gateway":        "gateway-url",
+	"management_key": "management-key",
+	"addr":           "dashboard-url",
+	"dashboard":      "dashboard-url",
 }
 
 var (
@@ -83,6 +96,9 @@ func Lookup(name string) (Key, bool) {
 type UnknownKeyError struct{ Name string }
 
 func (e *UnknownKeyError) Error() string {
+	if to, ok := renamed[e.Name]; ok {
+		return fmt.Sprintf("config key %q is now %q", e.Name, to)
+	}
 	return fmt.Sprintf("unknown config key %q (known: %s)", e.Name, strings.Join(Names(), ", "))
 }
 
@@ -242,7 +258,11 @@ func parse(data []byte) (map[string]string, *Error) {
 			return nil, broken(err)
 		}
 		if _, ok := Lookup(name); !ok {
-			return nil, &Error{Line: line, Msg: fmt.Sprintf("unknown key %q", name)}
+			msg := fmt.Sprintf("unknown key %q", name)
+			if to, ok := renamed[name]; ok {
+				msg = fmt.Sprintf("key %q is now %q", name, to)
+			}
+			return nil, &Error{Line: line, Msg: msg}
 		}
 		if string(raw) == "null" {
 			continue // null is the same as missing

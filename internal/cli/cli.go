@@ -38,7 +38,7 @@ const (
 const usage = `usage: cpami <command> [options]
 
 commands:
-  serve    [--addr :8099] [--gateway URL]           run the dashboard and HTTP API (the default)
+  serve    [--dashboard-url URL] [--gateway-url URL] run the dashboard and HTTP API (the default)
   account list  [--usable] [--type NAME] [--provider NAME]
                                                    every account, as {as_of, accounts[]}
   account quota <id>                               one account; exit 1 if unknown
@@ -53,24 +53,25 @@ commands:
   version                                          print the version (also: cpami --version)
 
 options:
-  --gateway, -g URL   gateway URL                (default https://ai.homelab.antimatter-studios.com)
-  --addr,    -a ADDR  listen address for serve   (default :8099)
-  --config,  -c PATH  config file                (default $CPAMI_CONFIG, else
-                                                 $XDG_CONFIG_HOME/cpami/config.json,
-                                                 else ~/.config/cpami/config.json)
-  --version, -V       print the version and exit 0
-  --help,    -h       this text
-  --quiet,   -q       print nothing on success; errors still print
+  --gateway-url,   -g URL  the gateway cpami reads (no default; required)
+  --dashboard-url, -d URL  where serve runs; it listens on this URL's host and
+                           port (default http://127.0.0.1:8099)
+  --config,        -c PATH config file (default $CPAMI_CONFIG, else
+                           $XDG_CONFIG_HOME/cpami/config.json,
+                           else ~/.config/cpami/config.json)
+  --version,       -V      print the version and exit 0
+  --help,          -h      this text
+  --quiet,         -q      print nothing on success; errors still print
 
 every long option takes two dashes; the short form takes one. -v is free.
 
 settings come from, first match wins: the flag, the environment, the config file,
-then the built-in default. the file holds only what differs from the defaults and
-the one secret, so a machine needs a file only when it deviates or holds a key.
-config keys (exactly four): dashboard, gateway, management_key, addr. the
-environment names are CPAMI_DASHBOARD_URL, CPAMI_GATEWAY_URL, CPAMI_MANAGEMENT_KEY,
-CPAMI_ADDR. management_key has no default and is the only secret: config list
-shows its first four characters and stars. config get or config set with no key
+then the built-in default. config keys (exactly three): gateway-url,
+management-key, dashboard-url; the environment names are CPAMI_GATEWAY_URL,
+CPAMI_MANAGEMENT_KEY, CPAMI_DASHBOARD_URL. gateway-url and management-key have no
+default and every command but config and version needs both. management-key is
+the only secret: config get and config list show its first four characters and
+stars. config get or config set with no key
 prints every key, set or not. the same key is the bearer cpami serve asks of its callers.
 every provider is read through the gateway, so there is no provider key.
 CPAMI_OPENSCALE_LANES (environment only) is the lane count when the plan names
@@ -129,17 +130,17 @@ type runner struct {
 
 // common is the flags every command shares.
 type common struct {
-	gateway string
-	config  string
-	quiet   bool
+	gatewayURL string
+	config     string
+	quiet      bool
 }
 
 func (r *runner) flags(name string) (*flag.FlagSet, *common) {
 	fs := flag.NewFlagSet("cpami "+name, flag.ContinueOnError)
 	fs.SetOutput(r.err)
 	c := &common{}
-	fs.StringVar(&c.gateway, "gateway", "", "gateway URL (default $CPAMI_GATEWAY_URL)")
-	fs.StringVar(&c.gateway, "g", "", "the same as --gateway")
+	fs.StringVar(&c.gatewayURL, "gateway-url", "", "gateway URL (default $CPAMI_GATEWAY_URL, then the config file)")
+	fs.StringVar(&c.gatewayURL, "g", "", "the same as --gateway-url")
 	fs.StringVar(&c.config, "config", "", "config file (default $CPAMI_CONFIG, else the user's cpami/config.json)")
 	fs.StringVar(&c.config, "c", "", "the same as --config")
 	fs.BoolVar(&c.quiet, "quiet", false, "print nothing on success")
@@ -149,7 +150,7 @@ func (r *runner) flags(name string) (*flag.FlagSet, *common) {
 }
 
 // parse reads flags that may come before or after positional arguments, so
-// "account quota ID -gateway URL" works as well as "-gateway URL ID". done is
+// "account quota ID --gateway-url URL" works as well as "--gateway-url URL ID". done is
 // true when the caller should return code (a usage error, or -h).
 func (r *runner) parse(fs *flag.FlagSet, args []string) (pos []string, code int, done bool) {
 	for {
@@ -168,8 +169,9 @@ func (r *runner) parse(fs *flag.FlagSet, args []string) (pos []string, code int,
 }
 
 // registry configures a Registry: the flag, then the environment, then the config
-// file, then the default. A config file that cannot be read is an error; a
-// missing one is not.
+// file. A config file that cannot be read is an error; a missing one is not. Every
+// command that uses it talks to the gateway, so a missing gateway-url or
+// management-key is an error that says how to set it.
 func (r *runner) registry(c *common) (*accounts.Registry, error) {
 	getenv, err := config.Layered(c.config, r.getenv, r.goos)
 	if err != nil {
@@ -177,8 +179,14 @@ func (r *runner) registry(c *common) (*accounts.Registry, error) {
 	}
 	reg := accounts.NewRegistry()
 	reg.ConfigureFromEnv(getenv)
-	if c.gateway != "" {
-		reg.GatewayURL = c.gateway
+	if c.gatewayURL != "" {
+		reg.GatewayURL = c.gatewayURL
+	}
+	if reg.GatewayURL == "" {
+		return nil, accounts.ErrNoGateway
+	}
+	if reg.GatewayKey == "" {
+		return nil, accounts.ErrNoKey
 	}
 	return reg, nil
 }

@@ -122,13 +122,13 @@ func TestHelpDescribesNext(t *testing.T) {
 			t.Errorf("help still says %q", gone)
 		}
 	}
-	for _, key := range []string{"dashboard", "gateway", "management_key", "addr"} {
+	for _, key := range []string{"gateway-url", "management-key", "dashboard-url"} {
 		if !strings.Contains(out, key) {
 			t.Errorf("help must name the %q key:\n%s", key, out)
 		}
 	}
-	if !strings.Contains(out, "exactly four") {
-		t.Errorf("help must say there are exactly four keys:\n%s", out)
+	if !strings.Contains(out, "exactly three") {
+		t.Errorf("help must say there are exactly three keys:\n%s", out)
 	}
 }
 
@@ -270,8 +270,8 @@ func TestAccountQuota(t *testing.T) {
 	h := newHarness(t)
 	// A flag after the id works, so does one before it.
 	for _, args := range [][]string{
-		{"account", "quota", "claude:alice@example.com", "-gateway", h.srv.GatewayURL()},
-		{"account", "quota", "-gateway", h.srv.GatewayURL(), "claude:alice@example.com"},
+		{"account", "quota", "claude:alice@example.com", "--gateway-url", h.srv.GatewayURL()},
+		{"account", "quota", "--gateway-url", h.srv.GatewayURL(), "claude:alice@example.com"},
 	} {
 		code, out, _ := h.run(args...)
 		if code != ExitOK {
@@ -295,7 +295,7 @@ func TestGatewayFlagOverridesEnv(t *testing.T) {
 	if got := ids(h.mustJSON(out)); len(got) != 1 || got[0] != "gateway:error" {
 		t.Fatalf("env gateway is dead, so the list shows the gateway error: %v", got)
 	}
-	code, out, _ := h.run("account", "list", "-type", "claude", "-gateway", h.srv.GatewayURL())
+	code, out, _ := h.run("account", "list", "-type", "claude", "--gateway-url", h.srv.GatewayURL())
 	if code != ExitOK || len(ids(h.mustJSON(out))) != 2 {
 		t.Errorf("-gateway must win over CPAMI_GATEWAY_URL: exit %d, %s", code, out)
 	}

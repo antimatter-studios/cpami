@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -95,7 +96,7 @@ func TestConfigPathOnWindows(t *testing.T) {
 	if code := r.configCmd([]string{"path"}); code != ExitOK || out.String() != want+"\n" {
 		t.Fatalf("path: exit %d, %q, want %q", code, out.String(), want)
 	}
-	if code := r.configCmd([]string{"set", "gateway", "http://win"}); code != ExitOK {
+	if code := r.configCmd([]string{"set", "gateway-url", "http://win"}); code != ExitOK {
 		t.Fatalf("set: exit %d: %s", code, errb.String())
 	}
 	if !strings.Contains(mustRead(t, want), "http://win") {
@@ -105,7 +106,7 @@ func TestConfigPathOnWindows(t *testing.T) {
 		t.Errorf("HOME must be untouched on Windows: %v", entries)
 	}
 	out.Reset()
-	if code := r.configCmd([]string{"get", "gateway"}); code != ExitOK || out.String() != "http://win\n" {
+	if code := r.configCmd([]string{"get", "gateway-url"}); code != ExitOK || out.String() != "http://win\n" {
 		t.Errorf("get: exit %d, %q", code, out.String())
 	}
 }
@@ -115,7 +116,7 @@ func TestConfigLifecycle(t *testing.T) {
 	env := map[string]string{}
 
 	// set creates the file and its directory.
-	if code, out, errb := runConfig(t, env, "config", "set", "management_key", secretValue, "-config", p); code != ExitOK || out != "" || errb != "" {
+	if code, out, errb := runConfig(t, env, "config", "set", "management-key", secretValue, "-config", p); code != ExitOK || out != "" || errb != "" {
 		t.Fatalf("set: exit %d, %q, %q", code, out, errb)
 	}
 	if runtime.GOOS != "windows" {
@@ -127,30 +128,29 @@ func TestConfigLifecycle(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{
-		{"config", "set", "gateway", "https://gw.example", "-config", p},
-		{"config", "set", "addr", ":8099", "-config", p},
-		{"config", "set", "dashboard", "https://cpami.example", "-config", p},
+		{"config", "set", "gateway-url", "https://gw.example", "-config", p},
+		{"config", "set", "dashboard-url", "https://cpami.example", "-config", p},
 	} {
 		if code, _, errb := runConfig(t, env, args...); code != ExitOK {
 			t.Fatalf("%v: exit %d: %s", args, code, errb)
 		}
 	}
 
-	// list redacts the one secret and shows the three plain keys.
+	// list redacts the one secret and shows the two plain keys.
 	code, out, _ := runConfig(t, env, "config", "list", "-config", p)
 	if code != ExitOK || strings.Contains(out, secretValue) {
 		t.Fatalf("list: exit %d, leaked? %s", code, out)
 	}
 	m := jsonMap(t, out)
-	if m["management_key"] != config.Mask(secretValue) || m["gateway"] != "https://gw.example" || m["dashboard"] != "https://cpami.example" ||
-		m["addr"] != ":8099" || len(m) != 4 {
+	if m["management-key"] != config.Mask(secretValue) || m["gateway-url"] != "https://gw.example" || m["dashboard-url"] != "https://cpami.example" ||
+		len(m) != 3 {
 		t.Errorf("list = %s", out)
 	}
 
 	// --reveal (and -reveal) is the only way to see a secret.
 	for _, flagName := range []string{"--reveal", "-reveal"} {
 		code, out, _ = runConfig(t, env, "config", "list", flagName, "-config", p)
-		if m := jsonMap(t, out); code != ExitOK || m["management_key"] != secretValue || m["addr"] != ":8099" {
+		if m := jsonMap(t, out); code != ExitOK || m["management-key"] != secretValue || m["dashboard-url"] != "https://cpami.example" {
 			t.Errorf("list %s: exit %d, %s", flagName, code, out)
 		}
 	}
@@ -160,22 +160,22 @@ func TestConfigLifecycle(t *testing.T) {
 	}
 
 	// get: the raw value, one line, no quotes.
-	if code, out, _ = runConfig(t, env, "config", "get", "management_key", "-config", p); code != ExitOK || out != secretValue+"\n" {
+	if code, out, _ = runConfig(t, env, "config", "get", "management-key", "-config", p); code != ExitOK || out != secretValue+"\n" {
 		t.Errorf("get: exit %d, %q", code, out)
 	}
-	if code, out, _ = runConfig(t, env, "config", "get", "addr", "-config", p); code != ExitOK || out != ":8099\n" {
-		t.Errorf("get addr: exit %d, %q", code, out)
+	if code, out, _ = runConfig(t, env, "config", "get", "dashboard-url", "-config", p); code != ExitOK || out != "https://cpami.example\n" {
+		t.Errorf("get dashboard-url: exit %d, %q", code, out)
 	}
 
 	// unset removes the key; a second unset is still exit 0.
-	if code, out, errb := runConfig(t, env, "config", "unset", "management_key", "-config", p); code != ExitOK || out != "" || errb != "" {
+	if code, out, errb := runConfig(t, env, "config", "unset", "management-key", "-config", p); code != ExitOK || out != "" || errb != "" {
 		t.Errorf("unset: exit %d, %q, %q", code, out, errb)
 	}
 	after := mustRead(t, p)
 	if strings.Contains(after, secretValue) {
 		t.Errorf("unset left the secret in the file:\n%s", after)
 	}
-	if code, out, errb := runConfig(t, env, "config", "unset", "management_key", "-config", p); code != ExitOK || out != "" || errb != "" {
+	if code, out, errb := runConfig(t, env, "config", "unset", "management-key", "-config", p); code != ExitOK || out != "" || errb != "" {
 		t.Errorf("unset of an absent key must exit 0: %d, %q, %q", code, out, errb)
 	}
 	if mustRead(t, p) != after {
@@ -183,8 +183,8 @@ func TestConfigLifecycle(t *testing.T) {
 	}
 
 	// get on an unset key: exit 1, nothing on stdout, "unset: <key>" on stderr.
-	code, out, errb := runConfig(t, env, "config", "get", "management_key", "-config", p)
-	if code != ExitFail || out != "" || errb != "unset: management_key\n" {
+	code, out, errb := runConfig(t, env, "config", "get", "management-key", "-config", p)
+	if code != ExitFail || out != "" || errb != "unset: management-key\n" {
 		t.Errorf("get unset: exit %d, stdout %q, stderr %q", code, out, errb)
 	}
 }
@@ -194,10 +194,10 @@ func TestConfigOnAMissingFile(t *testing.T) {
 	if code, out, _ := runConfig(t, nil, "config", "list", "-config", p); code != ExitOK || strings.TrimSpace(out) != "{}" {
 		t.Errorf("list of a missing file: exit %d, %q", code, out)
 	}
-	if code, _, errb := runConfig(t, nil, "config", "get", "gateway", "-config", p); code != ExitFail || errb != "unset: gateway\n" {
+	if code, _, errb := runConfig(t, nil, "config", "get", "gateway-url", "-config", p); code != ExitFail || errb != "unset: gateway-url\n" {
 		t.Errorf("get on a missing file: exit %d, %q", code, errb)
 	}
-	if code, _, _ := runConfig(t, nil, "config", "unset", "gateway", "-config", p); code != ExitOK {
+	if code, _, _ := runConfig(t, nil, "config", "unset", "gateway-url", "-config", p); code != ExitOK {
 		t.Errorf("unset on a missing file: exit %d", code)
 	}
 	if _, err := os.Stat(p); !os.IsNotExist(err) {
@@ -225,15 +225,15 @@ func TestConfigUnknownKeyIsUsageError(t *testing.T) {
 		if code != ExitUsage || out != "" || !strings.Contains(errb, `"`+args[2]+`"`) {
 			t.Errorf("%v: exit %d, stdout %q, stderr %q; want exit 2 naming the key", args, code, out, errb)
 		}
-		if !strings.Contains(errb, "(known: dashboard, gateway, management_key, addr)") {
-			t.Errorf("%v: the error must list the four known keys: %q", args, errb)
+		if !strings.Contains(errb, "(known: gateway-url, management-key, dashboard-url)") {
+			t.Errorf("%v: the error must list the three known keys: %q", args, errb)
 		}
 	}
 	if _, err := os.Stat(p); !os.IsNotExist(err) {
 		t.Error("an unknown key must not create the file")
 	}
 	// addr is a key now.
-	if code, _, errb := runConfig(t, nil, "config", "set", "addr", ":8099", "-config", p); code != ExitOK {
+	if code, _, errb := runConfig(t, nil, "config", "set", "dashboard-url", ":8099", "-config", p); code != ExitOK {
 		t.Errorf("config set addr: exit %d: %s", code, errb)
 	}
 	if err := os.Remove(p); err != nil {
@@ -250,12 +250,12 @@ func TestConfigUnknownKeyIsUsageError(t *testing.T) {
 func TestConfigBadValueAndUsage(t *testing.T) {
 	p := cfgPath(t)
 	for _, args := range [][]string{
-		{"config", "set", "gateway", "", "-config", p},
-		{"config", "set", "management_key", "a\nb", "-config", p},
-		{"config", "set", "addr", "", "-config", p},
+		{"config", "set", "gateway-url", "", "-config", p},
+		{"config", "set", "management-key", "a\nb", "-config", p},
+		{"config", "set", "dashboard-url", "", "-config", p},
 		{"config"},
 		{"config", "frob"},
-		{"config", "set", "gateway", "-config", p},
+		{"config", "set", "gateway-url", "-config", p},
 		{"config", "get", "extra", "-config", p, "more"},
 		{"config", "path", "extra"},
 		{"config", "list", "extra"},
@@ -266,7 +266,7 @@ func TestConfigBadValueAndUsage(t *testing.T) {
 			t.Errorf("%q: exit %d, stdout %q, stderr %q; want exit 2", args, code, out, errb)
 		}
 	}
-	if _, _, errb := runConfig(t, nil, "config", "set", "management_key", secretValue+"\nsecond-line", "-config", p); strings.Contains(errb, "SECRET") {
+	if _, _, errb := runConfig(t, nil, "config", "set", "management-key", secretValue+"\nsecond-line", "-config", p); strings.Contains(errb, "SECRET") {
 		t.Errorf("a value error must not echo the value: %s", errb)
 	}
 	if _, err := os.Stat(p); !os.IsNotExist(err) {
@@ -276,15 +276,15 @@ func TestConfigBadValueAndUsage(t *testing.T) {
 
 func TestConfigInvalidFile(t *testing.T) {
 	p := cfgPath(t)
-	body := "{\n \"gateway\": \"http://x\",\n \"management_key\": " + secretValue + "\n}\n"
+	body := "{\n \"gateway-url\": \"http://x\",\n \"management-key\": " + secretValue + "\n}\n"
 	mustWrite(t, p, body)
 
 	for _, args := range [][]string{
 		{"config", "list", "-config", p},
 		{"config", "list", "--reveal", "-config", p},
-		{"config", "get", "gateway", "-config", p},
-		{"config", "set", "gateway", "http://y", "-config", p},
-		{"config", "unset", "gateway", "-config", p},
+		{"config", "get", "gateway-url", "-config", p},
+		{"config", "set", "gateway-url", "http://y", "-config", p},
+		{"config", "unset", "gateway-url", "-config", p},
 		{"account", "list", "-config", p},
 		{"health", "-config", p},
 		{"next", "-config", p},
@@ -310,19 +310,19 @@ func TestConfigInvalidFile(t *testing.T) {
 	if code, _, errb := runConfig(t, map[string]string{"CPAMI_CONFIG": p}, "health"); code != ExitFail || !strings.Contains(errb, p) {
 		t.Errorf("CPAMI_CONFIG: exit %d, %q", code, errb)
 	}
-	// And a file nobody points at is not read.
-	if code, _, _ := runConfig(t, nil, "account", "list"); code != ExitOK {
-		t.Errorf("no config path, no file: exit %d", code)
+	// And a file nobody points at is not read: with no gateway anywhere the
+	// command says how to set one instead of guessing an address.
+	if code, _, errb := runConfig(t, nil, "account", "list"); code != ExitFail || !strings.Contains(errb, "gateway-url is not set") {
+		t.Errorf("no config path, no file: exit %d, %q", code, errb)
 	}
 }
 
 func TestRegistryPrecedence(t *testing.T) {
 	file := cfgPath(t)
 	mustWrite(t, file, `{
- "gateway": "http://file",
- "management_key": "file-mk",
- "dashboard": "http://file-dash",
- "addr": ":8100"
+ "gateway-url": "http://file",
+ "management-key": "file-mk",
+ "dashboard-url": "http://file-dash:8100"
 }`)
 	build := func(env map[string]string, c common) *accounts.Registry {
 		t.Helper()
@@ -336,9 +336,11 @@ func TestRegistryPrecedence(t *testing.T) {
 	type got struct{ gateway, mk string }
 	read := func(r *accounts.Registry) got { return got{r.GatewayURL, r.GatewayKey} }
 
-	// default: no file, no environment.
-	if g := read(build(nil, common{})); g != (got{accounts.DefaultGatewayURL, ""}) {
-		t.Errorf("defaults: %+v", g)
+	// No file and no environment: there is no default gateway, and the error says
+	// how to set one.
+	r := &runner{getenv: func(string) string { return "" }, goos: runtime.GOOS}
+	if _, err := r.registry(&common{config: filepath.Join(t.TempDir(), "none.json")}); !errors.Is(err, accounts.ErrNoGateway) {
+		t.Errorf("no gateway: %v, want ErrNoGateway", err)
 	}
 	// file only.
 	want := got{"http://file", "file-mk"}
@@ -363,10 +365,10 @@ func TestRegistryPrecedence(t *testing.T) {
 		t.Errorf("CPAMI_OPENSCALE_LANES = %d, want 3 (still honoured from the environment)", lanes)
 	}
 	// a flag beats both.
-	if g := build(env, common{gateway: "http://flag"}); g.GatewayURL != "http://flag" {
+	if g := build(env, common{gatewayURL: "http://flag"}); g.GatewayURL != "http://flag" {
 		t.Errorf("flag over env and file: %q", g.GatewayURL)
 	}
-	if g := build(map[string]string{"CPAMI_CONFIG": file}, common{gateway: "http://flag"}); g.GatewayURL != "http://flag" {
+	if g := build(map[string]string{"CPAMI_CONFIG": file}, common{gatewayURL: "http://flag"}); g.GatewayURL != "http://flag" {
 		t.Errorf("flag over file: %q", g.GatewayURL)
 	}
 	// an empty variable is unset, so the file shows through.
@@ -380,7 +382,7 @@ func TestRegistryPrecedence(t *testing.T) {
 func TestConfigFileAloneConfiguresTheGateway(t *testing.T) {
 	srv := accountstest.New(t)
 	p := cfgPath(t)
-	body, _ := json.Marshal(map[string]any{"gateway": srv.GatewayURL(), "management_key": accountstest.ManagementKey})
+	body, _ := json.Marshal(map[string]any{"gateway-url": srv.GatewayURL(), "management-key": accountstest.ManagementKey})
 	mustWrite(t, p, string(body))
 	env := map[string]string{"CPAMI_CONFIG": p}
 
@@ -402,7 +404,7 @@ func TestConfigFileAloneConfiguresTheGateway(t *testing.T) {
 		t.Errorf("env gateway must beat the file's: %v", got)
 	}
 	// And the flag wins over both.
-	code, out, _ = runConfig(t, env, "account", "list", "-type", "claude", "-gateway", srv.GatewayURL())
+	code, out, _ = runConfig(t, env, "account", "list", "-type", "claude", "--gateway-url", srv.GatewayURL())
 	if got := ids(jsonMap(t, out)); code != ExitOK || len(got) != 2 {
 		t.Errorf("-gateway must beat env and file: exit %d, %v", code, got)
 	}
@@ -412,13 +414,13 @@ func TestConfigFileAloneConfiguresTheGateway(t *testing.T) {
 // secret masked to its first four characters.
 func TestConfigShowEveryKey(t *testing.T) {
 	p := cfgPath(t)
-	if code, _, errb := runConfig(t, nil, "config", "set", "management_key", secretValue, "-config", p); code != ExitOK {
+	if code, _, errb := runConfig(t, nil, "config", "set", "management-key", secretValue, "-config", p); code != ExitOK {
 		t.Fatalf("set: exit %d: %s", code, errb)
 	}
-	if code, _, errb := runConfig(t, nil, "config", "set", "gateway", "https://gw.example", "-config", p); code != ExitOK {
+	if code, _, errb := runConfig(t, nil, "config", "set", "gateway-url", "https://gw.example", "-config", p); code != ExitOK {
 		t.Fatalf("set: exit %d: %s", code, errb)
 	}
-	env := map[string]string{"CPAMI_ADDR": ":9000"}
+	env := map[string]string{"CPAMI_DASHBOARD_URL": "http://127.0.0.1:9000"}
 	for _, sub := range []string{"get", "set"} {
 		code, out, errb := runConfig(t, env, "config", sub, "-config", p)
 		if code != ExitOK || errb != "" {
@@ -429,10 +431,11 @@ func TestConfigShowEveryKey(t *testing.T) {
 		}
 		for _, want := range []string{
 			"config file: " + p,
-			"management_key  SECR" + strings.Repeat("*", len(secretValue)-4),
-			"gateway         https://gw.example",
-			"dashboard       (not set)",
-			"addr            (not set)  [CPAMI_ADDR overrides this]",
+			"management-key  SECR" + strings.Repeat("*", len(secretValue)-4),
+			"gateway-url     https://gw.example",
+			"dashboard-url   http://127.0.0.1:8099 (default)",
+			"CPAMI_DASHBOARD_URL is set and overrides this",
+			"the gateway's management key; required",
 		} {
 			if !strings.Contains(out, want) {
 				t.Errorf("config %s: missing %q in:\n%s", sub, want, out)
@@ -441,7 +444,7 @@ func TestConfigShowEveryKey(t *testing.T) {
 	}
 	// A missing file is fine: every key is listed as not set.
 	code, out, _ := runConfig(t, nil, "config", "get", "-config", filepath.Join(t.TempDir(), "none.json"))
-	if code != ExitOK || strings.Count(out, "(not set)") != 4 {
+	if code != ExitOK || strings.Count(out, "(not set)") != 2 {
 		t.Errorf("missing file: exit %d\n%s", code, out)
 	}
 }
@@ -449,10 +452,10 @@ func TestConfigShowEveryKey(t *testing.T) {
 // The global help lists -c for --config; config's own subcommands take it too.
 func TestConfigShortConfigFlag(t *testing.T) {
 	p := cfgPath(t)
-	if code, _, errb := runConfig(t, nil, "config", "set", "addr", ":9", "-c", p); code != ExitOK {
+	if code, _, errb := runConfig(t, nil, "config", "set", "dashboard-url", ":9", "-c", p); code != ExitOK {
 		t.Fatalf("set -c: exit %d: %s", code, errb)
 	}
-	if code, out, errb := runConfig(t, nil, "config", "get", "addr", "-c", p); code != ExitOK || strings.TrimSpace(out) != ":9" {
+	if code, out, errb := runConfig(t, nil, "config", "get", "dashboard-url", "-c", p); code != ExitOK || strings.TrimSpace(out) != ":9" {
 		t.Errorf("get -c: exit %d, %q, %q", code, out, errb)
 	}
 }

@@ -2,9 +2,8 @@
 
 `cpami` is a single static binary. It reads every agent account through the
 CLIProxyAPI gateway and tells you which account to use now. A client machine needs
-two things: the binary, and the gateway's management key. The gateway address
-defaults to `https://ai.homelab.antimatter-studios.com`, so you only set it when
-yours is different.
+three things: the binary, your gateway's URL, and the gateway's management key.
+There is no default gateway, so every machine sets it once.
 
 ## 1. Install
 
@@ -67,15 +66,14 @@ gh attestation verify cpami_0.1.2_darwin_arm64.tar.gz --repo antimatter-studios/
 
 ## 2. Configure
 
-There are four settings. Only `management_key` is a secret, and on most machines
-it is the only one you set.
+There are three settings. On a workstation you set the first two; the third only
+matters on a machine that runs the dashboard.
 
 | Key | Environment variable | Default | What it is |
 |---|---|---|---|
-| `management_key` | `CPAMI_MANAGEMENT_KEY` | none | the gateway's management secret (64 hex characters) |
-| `gateway` | `CPAMI_GATEWAY_URL` | `https://ai.homelab.antimatter-studios.com` | the gateway cpami reads |
-| `dashboard` | `CPAMI_DASHBOARD_URL` | none | where a cpami dashboard runs, if you use one |
-| `addr` | `CPAMI_ADDR` | `:8099` | the address `cpami serve` listens on |
+| `gateway-url` | `CPAMI_GATEWAY_URL` | none; required | the URL of the CLIProxyAPI gateway cpami reads |
+| `management-key` | `CPAMI_MANAGEMENT_KEY` | none; required | the gateway's management secret (64 hex characters); the only secret |
+| `dashboard-url` | `CPAMI_DASHBOARD_URL` | `http://127.0.0.1:8099` | where `cpami serve` runs the dashboard; it listens on this URL's host and port |
 
 A setting comes from the first of these that has it: the command-line flag, the
 environment, the config file, the built-in default.
@@ -86,10 +84,10 @@ The file is `~/.config/cpami/config.json` on macOS and Linux (or
 `$XDG_CONFIG_HOME/cpami/config.json`), and `%USERPROFILE%\.config\cpami\config.json`
 on Windows. `cpami config path` prints where it is on this machine.
 
-Set the non-secret values with `cpami config set`:
+Set the gateway with `cpami config set`:
 
 ```sh
-cpami config set gateway https://ai.homelab.antimatter-studios.com   # only if not the default
+cpami config set gateway-url https://your-gateway.example
 ```
 
 Do **not** pass the management key to `config set`: anything on a command line
@@ -98,7 +96,8 @@ file is plain JSON:
 
 ```json
 {
-  "management_key": "paste-the-64-hex-key-here"
+  "gateway-url": "https://your-gateway.example",
+  "management-key": "paste-the-64-hex-key-here"
 }
 ```
 
@@ -118,7 +117,8 @@ notepad "$env:USERPROFILE\.config\cpami\config.json"
 ```
 
 Check what cpami sees. `cpami config get` (or `cpami config set`) with no key
-lists every setting, set or not, and marks one the environment overrides. The key
+lists every setting with its value or default and what it is for, and marks one
+the environment overrides. The key
 shows as its first four characters and then stars; only `config list --reveal`
 prints it whole:
 
@@ -129,11 +129,13 @@ cpami config get
 ### Using the environment (for servers, CI and containers)
 
 ```sh
-export CPAMI_MANAGEMENT_KEY=...            # macOS / Linux
+export CPAMI_GATEWAY_URL=https://your-gateway.example   # macOS / Linux
+export CPAMI_MANAGEMENT_KEY=...
 ```
 
 ```powershell
-$env:CPAMI_MANAGEMENT_KEY = "..."          # Windows, this session only
+$env:CPAMI_GATEWAY_URL = "https://your-gateway.example"   # Windows, this session only
+$env:CPAMI_MANAGEMENT_KEY = "..."
 ```
 
 The environment always wins over the file, so a deployment that sets only
@@ -158,12 +160,12 @@ cpami next --lines  # the account to use now, with what it has left
 | `cpami account list` | every account as `{as_of, accounts[]}` JSON; add `--usable`, `--type NAME` or `--provider NAME` to filter |
 | `cpami account quota <id>` | one account; exit 1 if the id is unknown |
 | `cpami health` | checks the management key against the gateway |
-| `cpami serve` | runs the dashboard and HTTP API on `addr` (default `:8099`) |
+| `cpami serve` | runs the dashboard and HTTP API at `dashboard-url` (default `http://127.0.0.1:8099`) |
 | `cpami config path\|list\|get\|set\|unset` | reads and writes the config file |
 | `cpami --version` | prints `cpami <version> (<commit>, <build date>)` |
 
-`pick` is another name for `next`. Global options: `--gateway/-g URL`,
-`--addr/-a ADDR`, `--config/-c PATH`, `--quiet/-q`, `--help/-h`.
+`pick` is another name for `next`. Global options: `--gateway-url/-g URL`,
+`--dashboard-url/-d URL` (serve), `--config/-c PATH`, `--quiet/-q`, `--help/-h`.
 
 ### Exit codes
 

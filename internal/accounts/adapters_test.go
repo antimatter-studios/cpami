@@ -886,8 +886,8 @@ func TestConfigureFromEnv(t *testing.T) {
 	}
 	r = NewRegistry()
 	r.ConfigureFromEnv(func(string) string { return "" })
-	if r.GatewayURL != DefaultGatewayURL || r.OpenScaleLanes != 2 {
-		t.Errorf("defaults lost: %+v", r)
+	if r.GatewayURL != "" || r.OpenScaleLanes != 2 {
+		t.Errorf("no gateway default (cpami is public), lanes default 2: %+v", r)
 	}
 	if r.openScaleURL() != OpenScaleURL {
 		t.Error("an unset OpenScale URL must fall back to the package default")

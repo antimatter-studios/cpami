@@ -2,13 +2,13 @@
 // quota, and a stateless recommendation of which account to use, all read
 // through the gateway.
 //
-//	cpami [serve] [--addr :8099] [--gateway URL]   run the dashboard and HTTP API
+//	cpami [serve] [--dashboard-url URL] [--gateway-url URL]   run the dashboard and HTTP API
 //	cpami account list|quota, next, health   the same, as a CLI
 //	cpami config path|list|get|set|unset   the local config file
 //	cpami --version                        print the version
 //
-// With no subcommand it serves, so `cpami -addr :8099` and the container's CMD
-// keep working. See `cpami help`.
+// With no subcommand it serves, so `cpami --dashboard-url http://0.0.0.0:8099`
+// and the container's CMD keep working. See `cpami help`.
 //
 // It records nothing: next reads the accounts and says which to use. The dashboard
 // and HTTP API change a credential only when asked: enable or disable it, ask the
@@ -25,7 +25,9 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"runtime"
@@ -57,13 +59,29 @@ func env(getenv func(string) string, key, fallback string) string {
 	return fallback
 }
 
-// listenAddr is the address serve listens on: the -addr flag, then CPAMI_ADDR,
-// then the config file's addr (conf answers both), then :8099.
-func listenAddr(flagAddr string, conf func(string) string) string {
-	if flagAddr != "" {
-		return flagAddr
+// defaultDashboardURL is where serve runs when nothing says otherwise: this
+// machine only. A server that must be reached from elsewhere says so with
+// dashboard-url (http://0.0.0.0:8099 listens on every interface).
+const defaultDashboardURL = "http://127.0.0.1:8099"
+
+// listenAddr is the host:port serve listens on, taken from the dashboard URL: the
+// --dashboard-url flag, then CPAMI_DASHBOARD_URL, then the config file's
+// dashboard-url (conf answers both), then defaultDashboardURL. A URL with no port
+// listens on 80 (http) or 443 (https).
+func listenAddr(flagURL string, conf func(string) string) (string, error) {
+	raw := flagURL
+	if raw == "" {
+		raw = env(conf, "CPAMI_DASHBOARD_URL", defaultDashboardURL)
 	}
-	return env(conf, "CPAMI_ADDR", ":8099")
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", fmt.Errorf("dashboard-url %q must be an http:// or https:// URL, like %s", raw, defaultDashboardURL)
+	}
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "https": "443"}[u.Scheme]
+	}
+	return net.JoinHostPort(u.Hostname(), port), nil
 }
 
 func main() {
@@ -93,10 +111,10 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 	fs := flag.NewFlagSet("cpami serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprint(stderr, cli.Usage) }
-	addr := fs.String("addr", "", "listen address (default $CPAMI_ADDR, then the config file's addr, else :8099)")
-	fs.StringVar(addr, "a", "", "the same as --addr")
-	gateway := fs.String("gateway", "", "gateway URL (default $CPAMI_GATEWAY_URL)")
-	fs.StringVar(gateway, "g", "", "the same as --gateway")
+	dashboardURL := fs.String("dashboard-url", "", "where the dashboard runs; serve listens on its host and port (default $CPAMI_DASHBOARD_URL, then the config file, else "+defaultDashboardURL+")")
+	fs.StringVar(dashboardURL, "d", "", "the same as --dashboard-url")
+	gateway := fs.String("gateway-url", "", "gateway URL (default $CPAMI_GATEWAY_URL, then the config file)")
+	fs.StringVar(gateway, "g", "", "the same as --gateway-url")
 	configPath := fs.String("config", "", "config file (default $CPAMI_CONFIG, else the user's cpami/config.json)")
 	fs.StringVar(configPath, "c", "", "the same as --config")
 	// One flag: the flag package takes -version and --version alike. Only
@@ -130,11 +148,19 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 	if *gateway != "" {
 		reg.GatewayURL = *gateway
 	}
-	listen := listenAddr(*addr, conf)
+	listen, err := listenAddr(*dashboardURL, conf)
+	if err != nil {
+		fmt.Fprintf(stderr, "cpami: %v\n", err)
+		return cli.ExitUsage
+	}
+	if reg.GatewayURL == "" {
+		fmt.Fprintf(stderr, "cpami: %v\n", accounts.ErrNoGateway)
+		return cli.ExitFail
+	}
 	if reg.GatewayKey == "" {
 		// Without the management key no caller can be verified, so the server
 		// would refuse everything but /healthz. Say so rather than look broken.
-		log.Print("CPAMI_MANAGEMENT_KEY is not set: every request except /healthz will be refused")
+		log.Printf("%v; every request except /healthz will be refused", accounts.ErrNoKey)
 	}
 
 	srv := &http.Server{

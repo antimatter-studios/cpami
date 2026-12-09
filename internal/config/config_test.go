@@ -31,18 +31,27 @@ func read(t *testing.T, path string) string {
 	return string(b)
 }
 
-func TestKeysAreExactlyTheFour(t *testing.T) {
-	want := []string{"dashboard", "gateway", "management_key", "addr"}
+func TestKeysAreExactlyTheThree(t *testing.T) {
+	want := []string{"gateway-url", "management-key", "dashboard-url"}
 	if got := Names(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Names = %v, want %v", got, want)
 	}
-	if k, ok := Lookup("addr"); !ok || k.Env != "CPAMI_ADDR" || k.Secret {
-		t.Errorf(`"addr" must be a plain key backed by CPAMI_ADDR: %+v, %v`, k, ok)
+	if k, ok := Lookup("dashboard-url"); !ok || k.Env != "CPAMI_DASHBOARD_URL" || k.Secret || k.Default == "" {
+		t.Errorf(`"dashboard-url" must be a plain key backed by CPAMI_DASHBOARD_URL, with a default: %+v, %v`, k, ok)
 	}
-	// management_key is the only secret; the other three are plain.
+	// No gateway default: cpami is public, and a default would publish an address.
+	if k, _ := Lookup("gateway-url"); k.Default != "" {
+		t.Errorf("gateway-url must have no default, got %q", k.Default)
+	}
 	for _, k := range Keys() {
-		if k.Secret != (k.Name == "management_key") {
-			t.Errorf("%s: Secret = %v; management_key must be the only secret", k.Name, k.Secret)
+		if k.Description == "" {
+			t.Errorf("%s has no description; config get shows one for every key", k.Name)
+		}
+	}
+	// management-key is the only secret; the other three are plain.
+	for _, k := range Keys() {
+		if k.Secret != (k.Name == "management-key") {
+			t.Errorf("%s: Secret = %v; management-key must be the only secret", k.Name, k.Secret)
 		}
 	}
 	for _, removed := range []string{"token", "openrouter_key", "openscale_key", "openscale_lanes", "claims_file"} {
@@ -56,7 +65,7 @@ func TestKeysAreExactlyTheFour(t *testing.T) {
 // naming the line and never the value.
 func TestAFileWithTheOldClaimsFileKeyIsRefused(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
-	write(t, p, "{\n \"gateway\": \"http://x\",\n \"claims_file\": \"/SECRET-PATH/claims.json\"\n}\n")
+	write(t, p, "{\n \"gateway-url\": \"http://x\",\n \"claims_file\": \"/SECRET-PATH/claims.json\"\n}\n")
 	_, err := Load(p)
 	var ce *Error
 	if !errors.As(err, &ce) || ce.Line != 3 || !strings.Contains(err.Error(), `unknown key "claims_file"`) || strings.Contains(err.Error(), "SECRET-PATH") {
@@ -102,7 +111,7 @@ func TestDefaultPathWindowsStyleHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a missing file under a fresh home must load as empty: %v", err)
 	}
-	if err := f.Set("gateway", "http://gw"); err != nil {
+	if err := f.Set("gateway-url", "http://gw"); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.Save(); err != nil {
@@ -134,7 +143,7 @@ func TestLoadMissingFileIsEmpty(t *testing.T) {
 	if got := f.List(true); len(got) != 0 {
 		t.Errorf("List = %v, want empty", got)
 	}
-	if _, ok := f.Get("gateway"); ok {
+	if _, ok := f.Get("gateway-url"); ok {
 		t.Error("a missing key must be unset")
 	}
 }
@@ -155,16 +164,16 @@ func TestLoadInvalidNamesPathAndLineNeverAValue(t *testing.T) {
 		line int
 		msg  string
 	}{
-		{"unquoted value", "{\n \"gateway\": \"http://x\",\n \"management_key\": " + secret + "\n}\n", 3, "invalid JSON"},
-		{"missing value", "{\n \"management_key\": \"" + secret + "\",\n \"gateway\":\n}\n", 4, "invalid JSON"},
-		{"truncated", "{\n \"management_key\": \"" + secret + "\"\n", 2, "unexpected end of file"},
-		{"truncated mid-string", "{\n \"management_key\": \"" + secret, 2, "unexpected end of file"},
+		{"unquoted value", "{\n \"gateway-url\": \"http://x\",\n \"management-key\": " + secret + "\n}\n", 3, "invalid JSON"},
+		{"missing value", "{\n \"management-key\": \"" + secret + "\",\n \"gateway-url\":\n}\n", 4, "invalid JSON"},
+		{"truncated", "{\n \"management-key\": \"" + secret + "\"\n", 2, "unexpected end of file"},
+		{"truncated mid-string", "{\n \"management-key\": \"" + secret, 2, "unexpected end of file"},
 		{"not an object", "[\"" + secret + "\"]", 1, "must be a JSON object"},
 		{"trailing data", "{}\n" + secret, 2, "unexpected data"},
-		{"number for a string", "{\n \"gateway\": 5\n}", 2, `"gateway" must be a string`},
-		{"object for a string", "{\n \"management_key\": {\"a\": \"" + secret + "\"}\n}", 2, `"management_key" must be a string`},
-		{"number for addr", "{\n \"addr\": 8099\n}", 2, `"addr" must be a string`},
-		{"typo in a key", "{\n \"gateway\": \"http://x\",\n \"managment_key\": \"" + secret + "\"\n}", 3, `unknown key "managment_key"`},
+		{"number for a string", "{\n \"gateway-url\": 5\n}", 2, `"gateway-url" must be a string`},
+		{"object for a string", "{\n \"management-key\": {\"a\": \"" + secret + "\"}\n}", 2, `"management-key" must be a string`},
+		{"number for addr", "{\n \"dashboard-url\": 8099\n}", 2, `"dashboard-url" must be a string`},
+		{"typo in a key", "{\n \"gateway-url\": \"http://x\",\n \"managment_key\": \"" + secret + "\"\n}", 3, `unknown key "managment_key"`},
 		{"removed token key", "{\n \"token\": \"" + secret + "\"\n}", 2, `unknown key "token"`},
 		{"removed openrouter key", "{\n \"openrouter_key\": \"" + secret + "\"\n}", 2, `unknown key "openrouter_key"`},
 		{"removed openscale key", "{\n \"openscale_key\": \"" + secret + "\"\n}", 2, `unknown key "openscale_key"`},
@@ -207,7 +216,7 @@ func TestLoadUnreadablePathIsAnError(t *testing.T) {
 
 func TestNullAndEmptyAreUnset(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
-	write(t, p, `{"gateway": null, "dashboard": ""}`)
+	write(t, p, `{"gateway-url": null, "dashboard-url": ""}`)
 	f, err := Load(p)
 	if err != nil {
 		t.Fatal(err)
@@ -218,8 +227,8 @@ func TestNullAndEmptyAreUnset(t *testing.T) {
 }
 
 var allKeys = map[string]string{
-	"dashboard": "https://cpami.example", "gateway": "https://gw.example/?a=1&b=2",
-	"management_key": "mk", "addr": ":8099",
+	"gateway-url": "https://gw.example/?a=1&b=2", "management-key": "mk",
+	"dashboard-url": "http://127.0.0.1:8099",
 }
 
 func TestSetGetUnsetRoundTrip(t *testing.T) {
@@ -237,7 +246,7 @@ func TestSetGetUnsetRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	if body := read(t, p); !strings.Contains(body, "a=1&b=2") || !strings.HasSuffix(body, "}\n") ||
-		!strings.Contains(body, `"addr": ":8099"`) {
+		!strings.Contains(body, `"dashboard-url": "http://127.0.0.1:8099"`) {
 		t.Errorf("& must stay literal, every value must be a JSON string and the file end in a newline:\n%s", body)
 	}
 	g, err := Load(p)
@@ -249,11 +258,11 @@ func TestSetGetUnsetRoundTrip(t *testing.T) {
 			t.Errorf("%s = %q, %v; want %q", k, v, ok, want)
 		}
 	}
-	if !g.Unset("management_key") || g.Unset("management_key") {
+	if !g.Unset("management-key") || g.Unset("management-key") {
 		t.Error("Unset must report true once, then false")
 	}
-	if _, ok := g.Get("management_key"); ok {
-		t.Error("management_key still set")
+	if _, ok := g.Get("management-key"); ok {
+		t.Error("management-key still set")
 	}
 }
 
@@ -269,7 +278,7 @@ func TestSavePermissions(t *testing.T) {
 		t.Fatal(err)
 	}
 	f, _ := Load(p)
-	_ = f.Set("gateway", "http://gw")
+	_ = f.Set("gateway-url", "http://gw")
 	if err := f.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +288,7 @@ func TestSavePermissions(t *testing.T) {
 
 	fresh := filepath.Join(root, "new", "cpami", "config.json")
 	g, _ := Load(fresh)
-	_ = g.Set("gateway", "http://gw")
+	_ = g.Set("gateway-url", "http://gw")
 	if err := g.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -294,15 +303,15 @@ func TestSavePermissions(t *testing.T) {
 func TestSaveFailureLeavesOldFileUntouched(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config.json")
-	const old = "{\n  \"gateway\": \"http://old\"\n}\n"
+	const old = "{\n  \"gateway-url\": \"http://old\"\n}\n"
 	write(t, p, old)
 
 	f, err := Load(p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = f.Set("gateway", "http://new")
-	_ = f.Set("management_key", "t")
+	_ = f.Set("gateway-url", "http://new")
+	_ = f.Set("management-key", "t")
 
 	real := rename
 	defer func() { rename = real }()
@@ -333,10 +342,10 @@ func TestSaveIntoUnwritableDirLeavesOldFileUntouched(t *testing.T) {
 	}
 	dir := t.TempDir()
 	p := filepath.Join(dir, "config.json")
-	const old = "{\"gateway\": \"http://old\"}\n"
+	const old = "{\"gateway-url\": \"http://old\"}\n"
 	write(t, p, old)
 	f, _ := Load(p)
-	_ = f.Set("gateway", "http://new")
+	_ = f.Set("gateway-url", "http://new")
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}
@@ -361,7 +370,7 @@ func TestSaveWritesThroughASymlink(t *testing.T) {
 		t.Fatal(err)
 	}
 	f, _ := Load(link)
-	_ = f.Set("gateway", "http://linked")
+	_ = f.Set("gateway-url", "http://linked")
 	if err := f.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -384,20 +393,20 @@ func TestSetValidation(t *testing.T) {
 	if err := f.Set("nope", "x"); !strings.Contains(err.Error(), `"nope"`) {
 		t.Errorf("the error must name the key: %v", err)
 	}
-	if err := f.Set("nope", "x"); !strings.Contains(err.Error(), "(known: dashboard, gateway, management_key, addr)") {
-		t.Errorf("the error must list the four known keys: %v", err)
+	if err := f.Set("nope", "x"); !strings.Contains(err.Error(), "(known: gateway-url, management-key, dashboard-url)") {
+		t.Errorf("the error must list the three known keys: %v", err)
 	}
 	var ve *ValueError
-	if err := f.Set("gateway", ""); !errors.As(err, &ve) {
+	if err := f.Set("gateway-url", ""); !errors.As(err, &ve) {
 		t.Errorf("an empty value must be rejected: %v", err)
 	}
-	if err := f.Set("management_key", "line1\nline2"); !errors.As(err, &ve) || strings.Contains(err.Error(), "line1") {
+	if err := f.Set("management-key", "line1\nline2"); !errors.As(err, &ve) || strings.Contains(err.Error(), "line1") {
 		t.Errorf("a multi-line value must be rejected without echoing it: %v", err)
 	}
-	if err := f.Set("addr", ":8099"); err != nil {
+	if err := f.Set("dashboard-url", ":8099"); err != nil {
 		t.Errorf("addr is a valid key: %v", err)
 	}
-	_ = f.Unset("addr")
+	_ = f.Unset("dashboard-url")
 	if len(f.List(true)) != 0 {
 		t.Errorf("a rejected Set must change nothing: %v", f.List(true))
 	}
@@ -406,30 +415,30 @@ func TestSetValidation(t *testing.T) {
 func TestListRedaction(t *testing.T) {
 	f, _ := Load(filepath.Join(t.TempDir(), "config.json"))
 	for k, v := range map[string]string{
-		"gateway": "https://gw", "dashboard": "http://d", "addr": ":9", "management_key": "SECRET-1",
+		"gateway-url": "https://gw", "dashboard-url": "http://d", "management-key": "SECRET-1",
 	} {
 		_ = f.Set(k, v)
 	}
 	want := map[string]string{
-		"gateway": "https://gw", "dashboard": "http://d", "addr": ":9", "management_key": "********",
+		"gateway-url": "https://gw", "dashboard-url": "http://d", "management-key": "********",
 	}
 	if got := f.List(false); !reflect.DeepEqual(got, want) {
 		t.Errorf("redacted list:\n got %v\nwant %v", got, want)
 	}
 	rev := f.List(true)
-	if rev["management_key"] != "SECRET-1" || rev["gateway"] != "https://gw" || rev["addr"] != ":9" || len(rev) != 4 {
+	if rev["management-key"] != "SECRET-1" || rev["gateway-url"] != "https://gw" || rev["dashboard-url"] != "http://d" || len(rev) != 3 {
 		t.Errorf("revealed list: %v", rev)
 	}
 }
 
 func TestLayeredPrecedence(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
-	write(t, p, `{"gateway": "http://file", "management_key": "file-key", "dashboard": "http://dash", "addr": ":8100"}`)
+	write(t, p, `{"gateway-url": "http://file", "management-key": "file-key", "dashboard-url": "http://file-dash:8100"}`)
 
 	// Environment wins over the file; an empty variable counts as unset.
 	got, err := Layered("", env(map[string]string{
 		"CPAMI_CONFIG": p, "CPAMI_GATEWAY_URL": "http://env", "CPAMI_MANAGEMENT_KEY": "",
-		"XDG_STATE_HOME": "/s", "HOME": "/home/me", "CPAMI_ADDR": ":9",
+		"XDG_STATE_HOME": "/s", "HOME": "/home/me", "CPAMI_DASHBOARD_URL": "http://env-dash:9",
 	}), "linux")
 	if err != nil {
 		t.Fatal(err)
@@ -437,9 +446,8 @@ func TestLayeredPrecedence(t *testing.T) {
 	for name, want := range map[string]string{
 		"CPAMI_GATEWAY_URL":    "http://env",
 		"CPAMI_MANAGEMENT_KEY": "file-key",
-		"CPAMI_DASHBOARD_URL":  "http://dash",
-		"CPAMI_CLAIMS_FILE":    "",   // removed: nothing reads it from the file
-		"CPAMI_ADDR":           ":9", // the environment beats the file's addr
+		"CPAMI_DASHBOARD_URL":  "http://env-dash:9", // the environment beats the file
+		"CPAMI_CLAIMS_FILE":    "",                  // removed: nothing reads it from the file
 		"XDG_STATE_HOME":       "/s",
 		"CPAMI_CONFIG":         p,
 		"CPAMI_TOKEN":          "", // removed: nothing reads it from the file any more
@@ -449,14 +457,14 @@ func TestLayeredPrecedence(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, v, want)
 		}
 	}
-	// With no CPAMI_ADDR the file's addr answers.
-	if got, _ := Layered("", env(map[string]string{"CPAMI_CONFIG": p}), "linux"); got("CPAMI_ADDR") != ":8100" {
-		t.Errorf("addr from the file = %q, want :8100", got("CPAMI_ADDR"))
+	// With no CPAMI_DASHBOARD_URL the file's dashboard-url answers.
+	if got, _ := Layered("", env(map[string]string{"CPAMI_CONFIG": p}), "linux"); got("CPAMI_DASHBOARD_URL") != "http://file-dash:8100" {
+		t.Errorf("dashboard-url from the file = %q, want http://file-dash:8100", got("CPAMI_DASHBOARD_URL"))
 	}
 
 	// -config beats CPAMI_CONFIG.
 	other := filepath.Join(t.TempDir(), "other.json")
-	write(t, other, `{"gateway": "http://other"}`)
+	write(t, other, `{"gateway-url": "http://other"}`)
 	got, err = Layered(other, env(map[string]string{"CPAMI_CONFIG": p}), "linux")
 	if err != nil || got("CPAMI_GATEWAY_URL") != "http://other" || got("CPAMI_MANAGEMENT_KEY") != "" {
 		t.Errorf("-config must replace CPAMI_CONFIG: %v %q", err, got("CPAMI_GATEWAY_URL"))
@@ -484,7 +492,7 @@ func TestLayeredWithoutAFileChangesNothing(t *testing.T) {
 	base := env(map[string]string{"CPAMI_GATEWAY_URL": "http://env"})
 	for name, path := range map[string]string{"no home": "", "missing file": filepath.Join(t.TempDir(), "x.json")} {
 		got, err := Layered(path, base, "linux")
-		if err != nil || got("CPAMI_GATEWAY_URL") != "http://env" || got("CPAMI_ADDR") != "" {
+		if err != nil || got("CPAMI_GATEWAY_URL") != "http://env" || got("CPAMI_DASHBOARD_URL") != "" {
 			t.Errorf("%s: %v %q", name, err, got("CPAMI_GATEWAY_URL"))
 		}
 	}
@@ -512,6 +520,21 @@ func TestMask(t *testing.T) {
 	} {
 		if got := Mask(in); got != want {
 			t.Errorf("Mask(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A file written for the old names is told the new name, never the value.
+func TestOldKeyNamesSayTheNewName(t *testing.T) {
+	for old, now := range map[string]string{"gateway": "gateway-url", "management_key": "management-key", "addr": "dashboard-url", "dashboard": "dashboard-url"} {
+		p := filepath.Join(t.TempDir(), "config.json")
+		write(t, p, "{\n \""+old+"\": \"SECRET-VALUE\"\n}\n")
+		_, err := Load(p)
+		if err == nil || !strings.Contains(err.Error(), `"`+now+`"`) || strings.Contains(err.Error(), "SECRET") {
+			t.Errorf("%s: Load = %v; want it to name %q and not the value", old, err, now)
+		}
+		if err := Validate(old, "x"); err == nil || !strings.Contains(err.Error(), `"`+now+`"`) {
+			t.Errorf("%s: Validate = %v; want it to name %q", old, err, now)
 		}
 	}
 }

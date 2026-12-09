@@ -1,8 +1,10 @@
 #!/bin/sh
 # dev.sh — build CPAMI and run it against the gateway already in homelab.
 #
-#   ./dev.sh                 # public gateway name
+#   CPAMI_GATEWAY_URL=https://gateway.example ./dev.sh
 #   CPAMI_GATEWAY_URL=http://127.0.0.1:18317 ./dev.sh   # through an ssh tunnel
+#
+# CPAMI_GATEWAY_URL may also come from the config file (gateway-url).
 #   PORT=8098 ./dev.sh
 #
 # The management key is read from Trove, so nothing secret lives in this repo or
@@ -12,8 +14,13 @@
 set -eu
 cd "$(dirname "$0")"
 PORT=${PORT:-8099}
-export CPAMI_ADDR="127.0.0.1:$PORT"
-export CPAMI_GATEWAY_URL=${CPAMI_GATEWAY_URL:-https://ai.homelab.antimatter-studios.com}
+export CPAMI_DASHBOARD_URL="http://127.0.0.1:$PORT"
+CPAMI_GATEWAY_URL=${CPAMI_GATEWAY_URL:-$(go run . config get gateway-url 2>/dev/null || true)}
+if [ -z "$CPAMI_GATEWAY_URL" ]; then
+  echo "dev.sh: set CPAMI_GATEWAY_URL, or run: go run . config set gateway-url <url>" >&2
+  exit 1
+fi
+export CPAMI_GATEWAY_URL
 
 if [ -z "${CPAMI_MANAGEMENT_KEY:-}" ]; then
   session=$(trove unlock "$HOME/Library/CloudStorage/DiskJockey-homelab/docs/christhomas.kdbx" --env 2>/dev/null |
@@ -26,7 +33,7 @@ fi
 
 PATH="$HOME/go/bin:$PATH"
 export PATH
-printf 'cpami on http://%s  ->  %s\n' "$CPAMI_ADDR" "$CPAMI_GATEWAY_URL"
+printf 'cpami on %s  ->  %s\n' "$CPAMI_DASHBOARD_URL" "$CPAMI_GATEWAY_URL"
 if command -v air >/dev/null 2>&1; then
   exec air -c .air.toml
 fi
