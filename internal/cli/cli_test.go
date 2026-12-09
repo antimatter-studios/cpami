@@ -86,7 +86,7 @@ func TestExitCodes(t *testing.T) {
 		{"next", []string{"next"}, ExitOK},
 		{"next -h", []string{"next", "-h"}, ExitOK},
 		{"pick is next", []string{"pick"}, ExitOK},
-		{"next with nothing of that provider", []string{"next", "-type", "nosuch"}, ExitNone},
+		{"next with a provider that does not exist", []string{"next", "-type", "nosuch"}, ExitUsage},
 		{"next -account that exists", []string{"next", "-account", "claude:alice@example.com"}, ExitOK},
 		{"next -account that is disabled", []string{"next", "-account", "claude:carol@example.com"}, ExitOK},
 		{"next -account that does not exist", []string{"next", "-account", "claude:nobody@example.com"}, ExitNone},
@@ -259,10 +259,15 @@ func TestAccountListFilters(t *testing.T) {
 	if got := ids(h.mustJSON(out)); len(got) != 1 || got[0] != "claude:alice@example.com" {
 		t.Errorf("-usable -type claude = %v", got)
 	}
-	// Nothing matches: an empty list, not null, and still exit 0.
-	code, out, _ := h.run("account", "list", "-type", "nosuch")
+	// Nothing matches (the gateway answered, so it has no error entry): an empty list, not null, and still exit 0.
+	code, out, _ := h.run("account", "list", "-type", "gateway")
 	if code != ExitOK || !strings.Contains(out, `"accounts": []`) {
 		t.Errorf("no match: exit %d, %s", code, out)
+	}
+	// A provider that does not exist is a usage error that lists the ones that do.
+	code, out, errb := h.run("account", "list", "-type", "nosuch")
+	if code != ExitUsage || out != "" || !strings.Contains(errb, `--type "nosuch" is not a provider`) || !strings.Contains(errb, "openrouter") {
+		t.Errorf("unknown type: exit %d, stdout %q, stderr %q", code, out, errb)
 	}
 }
 

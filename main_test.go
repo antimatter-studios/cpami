@@ -48,7 +48,7 @@ func TestVersionSubcommandTakesNoArguments(t *testing.T) {
 }
 
 func TestServeUsageErrors(t *testing.T) {
-	for _, args := range [][]string{{"-nope"}, {"serve", "stray"}, {"serve", "-nope"}} {
+	for _, args := range [][]string{{"-nope"}, {"--dashboard-url", "http://127.0.0.1:0"}, {"serve", "stray"}, {"serve", "-nope"}} {
 		if code, _, _ := runMain(args...); code != 2 {
 			t.Errorf("cpami %v: exit %d, want 2", args, code)
 		}
@@ -136,5 +136,16 @@ func TestBuildStampsVersion(t *testing.T) {
 		if err != nil || string(out) != want {
 			t.Errorf("cpami %s = %q, %v; want %q", arg, out, err, want)
 		}
+	}
+}
+
+// Run with nothing, cpami lists its commands and does not start a server.
+func TestNoArgumentsListsCommandsAndServesNothing(t *testing.T) {
+	code, out, errb := runMain()
+	if code != 2 || out != "" || !strings.Contains(errb, "cpami needs a command:") || !strings.Contains(errb, "serve") {
+		t.Errorf("cpami: exit %d, stdout %q, stderr %q; want exit 2 and the command list", code, out, errb)
+	}
+	if strings.Contains(errb, "listening") {
+		t.Error("cpami with no arguments started a server")
 	}
 }

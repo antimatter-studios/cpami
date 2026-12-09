@@ -7,8 +7,8 @@
 //	cpami config path|list|get|set|unset   the local config file
 //	cpami --version                        print the version
 //
-// With no subcommand it serves, so `cpami --dashboard-url http://0.0.0.0:8099`
-// and the container's CMD keep working. See `cpami help`.
+// The server starts only when asked: `cpami serve`. Run with nothing, cpami lists
+// its commands; it never starts a server by surprise. See `cpami help`.
 //
 // It records nothing: next reads the accounts and says which to use. The dashboard
 // and HTTP API change a credential only when asked: enable or disable it, ask the
@@ -31,7 +31,6 @@ import (
 	"os"
 	"os/signal"
 	"runtime"
-	"strings"
 	"syscall"
 	"time"
 
@@ -100,10 +99,17 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		return cli.ExitOK
 	case len(args) > 0 && args[0] == "serve":
 		return serve(args[1:], stdout, stderr, getenv)
-	case len(args) > 0 && !strings.HasPrefix(args[0], "-"):
-		return cli.Run(args, stdout, stderr, getenv)
+	case len(args) > 0 && (args[0] == "--version" || args[0] == "-version" || args[0] == "-V"):
+		if len(args) > 1 {
+			fmt.Fprintf(stderr, "cpami %s: unexpected argument %q\n", args[0], args[1])
+			return cli.ExitUsage
+		}
+		fmt.Fprintln(stdout, versionLine())
+		return cli.ExitOK
 	}
-	return serve(args, stdout, stderr, getenv) // no subcommand: today's behaviour
+	// Everything else, nothing included, is a CLI command: with no command cli.Run
+	// lists them, and a leading flag that is not --version or --help is not one.
+	return cli.Run(args, stdout, stderr, getenv)
 }
 
 // serve runs the dashboard and returns the exit code.

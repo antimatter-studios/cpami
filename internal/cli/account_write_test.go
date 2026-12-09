@@ -193,10 +193,6 @@ func TestAccountWriteAPIKeyAccount(t *testing.T) {
 func TestAccountWriteUsageErrors(t *testing.T) {
 	h := newHarness(t)
 	for _, args := range [][]string{
-		{"account", "disable"},
-		{"account", "enable"},
-		{"account", "refresh"},
-		{"account", "delete"},
 		{"account", "disable", cliAlice, cliCarol},
 		{"account", "refresh", cliAlice, cliCarol},
 		{"account", "disable", cliAlice, "--nope"},
@@ -209,6 +205,29 @@ func TestAccountWriteUsageErrors(t *testing.T) {
 	}
 	if got := h.srv.Requests(); len(got) != 0 {
 		t.Errorf("a usage error asked the gateway: %v", got)
+	}
+}
+
+// A verb with no id lists the ids there are, with their status, instead of the
+// whole help; it is still exit 2 with nothing on stdout, and it writes nothing.
+func TestAccountVerbWithoutIDListsTheIDs(t *testing.T) {
+	h := newHarness(t)
+	for _, verb := range []string{"quota", "disable", "enable", "refresh", "delete"} {
+		code, out, errb := h.run("account", verb)
+		if code != ExitUsage || out != "" {
+			t.Errorf("account %s: exit %d, stdout %q; want exit 2 and no output", verb, code, out)
+		}
+		for _, want := range []string{"account " + verb + " needs an account id", cliAlice, cliCarol, "ready"} {
+			if !strings.Contains(errb, want) {
+				t.Errorf("account %s: missing %q in:\n%s", verb, want, errb)
+			}
+		}
+		if strings.Contains(errb, "usage: cpami") {
+			t.Errorf("account %s printed the whole help:\n%s", verb, errb)
+		}
+	}
+	if got := writes(h); len(got) != 0 {
+		t.Errorf("listing the ids wrote: %+v", got)
 	}
 }
 

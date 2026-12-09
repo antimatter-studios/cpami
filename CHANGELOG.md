@@ -6,6 +6,19 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- **A missing or wrong value lists what would work, instead of the whole help.**
+  `cpami account quota` (and `disable`, `enable`, `refresh`, `delete`) with no id
+  lists the account ids with their status; an unknown command, `account` or
+  `config` subcommand lists the ones there are; `config unset` with no key and an
+  unknown key list the keys; `config set KEY` with no value says what the key is
+  for and what it holds now; `--type` or `--provider` with a name that is not a
+  provider lists the providers. Every one is still exit 2 with nothing on stdout.
+  Other usage errors are one line and point at `cpami help`.
+- **`cpami` with no command lists the commands; it no longer starts the server.**
+  The server runs only as `cpami serve`, and `deploy/cpami.yaml` now says so.
+
 ## [0.1.4] — 2026-12-09
 
 ### Changed
