@@ -25,14 +25,24 @@ only reads; it records nothing.
 
 ## Structure
 
-- The headline answers the question ("3 of 4 accounts can take work now"), and
-  the line under it says when each blocked account returns. Beside it, one
-  line says how to pick an account: `cpami next`, or `GET /api/pick`.
-- One panel per account, ready accounts first: the dial, then the account and
-  its status, then the account's graphs.
-- Every 20 seconds the page fetches `/fragment` and swaps the answer and the
-  board in place by id. It never reloads, so nothing flickers and focus,
-  selection and scroll stay put.
+- Every page has the same top bar: `CPAMI` (a link home), the sections
+  Dashboard and Accounts with the current one marked, and on the right the
+  as-of time, the refresh note, and Sign in or Sign out. Pages use the full
+  screen width with a fluid side padding.
+- **Dashboard (`/`):** the first screen and the visual overview: the headline
+  answer ("3 of 4 accounts can take work now"), the line for each blocked
+  account's return, the `cpami next` line, then one panel per account, ready
+  accounts first: the dial, the account and its status, then its graphs and
+  sign-in panels.
+- **Accounts (`/accounts`):** the list. One compact table: status, account,
+  the one quota figure, how fast it is spending (pace or runway), when it is
+  back, and the warning when it cannot take work. Each name links to its panel
+  on the dashboard. No charts.
+- Shared parts (head, styles, top bar, footer, scripts) live in
+  `templates/console.html`.
+- Every 20 seconds each page fetches `/fragment?page=<page>` and swaps its own
+  regions in place by id. It never reloads, so nothing flickers, and focus,
+  selection, scroll and an open sign-in panel are left alone.
 
 ## The bold element
 

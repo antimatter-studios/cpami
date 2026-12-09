@@ -12,9 +12,6 @@ import (
 	"time"
 )
 
-// lanesFromPlan reads the lane count out of the plan string, because the plan is
-// where OpenScale reports it ("6 agents"). It falls back to the configured value
-// only when the plan does not name a number.
 // planLabel reads a plan tier in the words a person expects: "6 agents" is the
 // "6-agent plan", and a bare tier such as "Plus" is left alone.
 func planLabel(plan string) string {
@@ -27,12 +24,23 @@ func planLabel(plan string) string {
 	return plan
 }
 
-func lanesFromPlan(plan string, fallback int) int {
-	m := regexp.MustCompile(`(\d+)\s+agents?`).FindStringSubmatch(plan)
-	if len(m) == 2 {
-		if n, err := strconv.Atoi(m[1]); err == nil && n > 0 {
-			return n
+// lanesFromPlan is the plan's own size: the larger of the number in the plan
+// string ("6 agents") and tier, the largest prioritySlots the plan endpoint
+// lists (0 when it was not read). It falls back to the configured value only
+// when neither names a number.
+// lanesFromPlan is the plan's own size. The plan string is the account's
+// subscription ("6 agents"), so it wins over the catalogue's largest tier: the
+// tiers list every plan the product sells, and the top one can be far bigger
+// than the one this account bought.
+func lanesFromPlan(plan string, tier, fallback int) int {
+	n := tier
+	if m := regexp.MustCompile(`(\d+)\s+agents?`).FindStringSubmatch(plan); len(m) == 2 {
+		if v, err := strconv.Atoi(m[1]); err == nil && v > 0 {
+			n = v
 		}
+	}
+	if n > 0 {
+		return n
 	}
 	if fallback > 0 {
 		return fallback
@@ -184,7 +192,7 @@ func (r *Registry) openScaleAccounts(ctx context.Context) ([]Account, error) {
 		Covered:     bal.Covered,
 		BalanceUSD:  bal.BalanceMicroUSD / 1e6,
 		Spent24hUSD: bal.Spent24hMicro / 1e6,
-		LanesTotal:  lanesFromPlan(lim.Plan, r.OpenScaleLanes),
+		LanesTotal:  lanesFromPlan(lim.Plan, conc.tierLanes, r.OpenScaleLanes),
 		Since:       stamp(lim.Since),
 		Currency:    "USD",
 	}
@@ -237,22 +245,21 @@ type planSlots struct {
 	} `json:"tiers"`
 }
 
-// concurrencyOf is the lanes in use: priority plus side slots, held to the plan's
-// prioritySlots (the first tier that names one), because a burst or a queue behind
-// the plan is not a lane the plan owns. A negative count is zero. ok is false when
-// the plan answered without slots, which is not a zero.
+// concurrencyOf is the lanes in use: priority plus side slots, the agents running.
+// It is not clamped to a tier: tiers are plan sizes, and a plan can run more than
+// its first tier. Waiting is a queue, not a lane. A negative count is zero. The
+// largest tier prioritySlots rides along in tierLanes for the plan's lane total.
+// ok is false when the plan answered without slots, which is not a zero.
 func concurrencyOf(p planSlots) (c Concurrency, ok bool) {
 	if p.Slots == nil {
 		return Concurrency{}, false
 	}
 	inUse := int(max(p.Slots.Priority, 0) + max(p.Slots.Side, 0))
+	tier := 0
 	for _, t := range p.Tiers {
-		if t.PrioritySlots > 0 {
-			inUse = min(inUse, int(t.PrioritySlots))
-			break
-		}
+		tier = max(tier, int(t.PrioritySlots))
 	}
-	return Concurrency{Known: true, InUse: &inUse, Source: "provider"}, true
+	return Concurrency{Known: true, InUse: &inUse, Source: "provider", tierLanes: tier}, true
 }
 
 // openScaleConcurrency reads the plan with the owner's device token and turns it

@@ -2,482 +2,29 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
   <title>CPAMI accounts</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..750&family=Instrument+Sans:wght@400..600&display=swap" rel="stylesheet">
-  <script>
-    // Play the dial sweep once per tab. The page reloads every 20 seconds, and
-    // a sweep on every reload would turn the one moment of motion into noise.
-    try {
-      if (sessionStorage.getItem('cpami-drawn')) document.documentElement.className = 'settled';
-      sessionStorage.setItem('cpami-drawn', '1');
-    } catch (e) {}
-  </script>
-  <style>
-    /* Night console. A deep blue room lit by its instruments: every graph is
-       drawn in one periwinkle, an account that can take work glows green, and
-       one that is closed turns red and one that is waiting turns dawn amber,
-       so the return time reads at 2am. Disabled and unreported stay grey.
-       Type: Bricolage Grotesque for figures and names, Instrument Sans for
-       text. Scale (px): 13, 15, 18, 24, 40, 56. */
-    @property --p { syntax: '<number>'; inherits: true; initial-value: 0; }
-
-    :root {
-      --night: #0f1a33;
-      --deck: #16233f;
-      --edge: #253760;
-      --track: #2d4069;
-      --mist: #a6b3d3;
-      --paper: #eef2fb;
-      --use: #8da6ff;
-      --ready: #4fd8a4;
-      --wait: #ffa36c;
-      --closed: #ff6b72;
-      --muted: #7d8bab;
-      --text: "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
-      --display: "Bricolage Grotesque", "Instrument Sans", ui-sans-serif, sans-serif;
-      color-scheme: dark;
-    }
-    * { box-sizing: border-box; }
-    html { -webkit-text-size-adjust: 100%; background: var(--night); }
-    body {
-      margin: 0;
-      color: var(--paper);
-      font: 400 .9375rem/1.55 var(--text);
-      font-variant-numeric: tabular-nums;
-      background:
-        radial-gradient(60rem 30rem at 85% -10%, rgba(141, 166, 255, .10), transparent 70%),
-        var(--night);
-      min-height: 100vh;
-    }
-    .wrap { max-width: 84rem; margin: 0 auto; padding: 2.25rem 2rem 3rem; }
-    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .nb { white-space: nowrap; }
-    .num { font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; }
-    a { color: var(--paper); text-underline-offset: .2em; text-decoration-color: var(--track); }
-    :is(input, button, a):focus-visible { outline: 2px solid var(--use); outline-offset: 3px; }
-
-    /* Top: the answer on the left, the one action on the right. */
-    .top {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr) clamp(16rem, 26vw, 24rem);
-      gap: 2rem 3.5rem;
-      align-items: end;
-      margin-bottom: 2.5rem;
-    }
-    .mast { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem 1rem; margin: 0 0 1.25rem; font-size: .8125rem; color: var(--mist); }
-    .mast strong { font: 700 1.125rem/1 var(--display); letter-spacing: .02em; color: var(--paper); }
-    .live::before { content: ""; display: inline-block; width: .5rem; height: .5rem; margin-right: .5rem; border-radius: 50%; background: var(--ready); vertical-align: .05rem; }
-    h1 {
-      margin: 0;
-      font: 650 3.5rem/1.02 var(--display);
-      font-variation-settings: "opsz" 96;
-      letter-spacing: -.025em;
-      max-width: 18ch;
-      text-wrap: balance;
-    }
-    .returns { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .375rem; }
-    .returns li { display: flex; align-items: baseline; gap: .625rem; font-size: 1.125rem; color: var(--wait); }
-    .returns li::before { content: ""; flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: currentColor; transform: translateY(-.1rem); }
-    .returns :is(.st-closed, .st-signed-out) { color: var(--closed); }
-    .returns :is(.st-disabled, .st-unreported) { color: var(--mist); }
-
-    .pick { margin: 0; padding: 1.25rem 1.5rem; font-size: .9375rem; color: var(--mist); background: var(--deck); border: 1px solid var(--edge); border-radius: 1.25rem; }
-    .pick code { font: 500 .875rem/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--paper); background: var(--night); padding: .125rem .4rem; border-radius: .375rem; white-space: nowrap; }
-
-    /* Accounts: one panel each, the dial first. */
-    .accounts { display: grid; gap: 1rem; }
-    .acct {
-      --c: var(--use);
-      --s: var(--ready);
-      display: grid;
-      grid-template-columns: clamp(8.5rem, 12vw, 11rem) clamp(10rem, 15vw, 14rem) minmax(0, 1fr);
-      grid-template-areas: "gauge who detail";
-      gap: 1.5rem 2.25rem;
-      align-items: start;
-      padding: 1.75rem;
-      background: var(--deck);
-      border: 1px solid var(--edge);
-      border-radius: 1.5rem;
-    }
-    .acct.st-waiting { --c: var(--wait); --s: var(--wait); border-color: rgba(255, 163, 108, .45); }
-    .acct:is(.st-closed, .st-signed-out) { --c: var(--closed); --s: var(--closed); border-color: rgba(255, 107, 114, .5); }
-    .acct:is(.st-disabled, .st-unreported) { --c: var(--muted); --s: var(--muted); }
-
-    /* The dial: a ring of what is used, split into the window's own chunks,
-       with a tick where an even pace would be. */
-    .gauge { grid-area: gauge; position: relative; width: 100%; max-width: 11rem; aspect-ratio: 1; margin-top: .5rem; }
-    .ring, .gaps { position: absolute; inset: 0; border-radius: 50%; }
-    .ring, .gaps {
-      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - .8rem), #000 calc(100% - .8rem + 1px));
-      mask: radial-gradient(farthest-side, transparent calc(100% - .8rem), #000 calc(100% - .8rem + 1px));
-    }
-    .ring { background: conic-gradient(var(--c) calc(var(--p) * 1%), var(--track) 0); }
-    .gaps { background: repeating-conic-gradient(var(--deck) 0 1.4deg, transparent 1.4deg calc(360deg / var(--n))); }
-    .tick { position: absolute; inset: 0; transform: rotate(calc(var(--e) * 3.6deg)); }
-    .tick::before {
-      content: ""; position: absolute; left: 50%; top: -.7rem;
-      width: 3px; height: .6rem; margin-left: -1.5px;
-      background: var(--paper); border-radius: 2px;
-    }
-    .core { position: absolute; inset: 1.5rem; display: grid; place-content: center; text-align: center; gap: .125rem; }
-    .big { font: 650 2.5rem/1 var(--display); letter-spacing: -.02em; }
-    .acct:is(.st-closed, .st-signed-out, .st-waiting) .big { color: var(--c); }
-    .core small { font-size: .8125rem; line-height: 1.3; color: var(--mist); }
-
-    .who { grid-area: who; min-width: 0; padding-top: .25rem; }
-    .status { display: inline-flex; align-items: center; gap: .5rem; margin: 0; padding: .25rem .75rem .25rem .625rem; border-radius: 99px; font-size: .8125rem; font-weight: 600; color: var(--night); background: var(--s); }
-    .status::before { content: ""; width: .4375rem; height: .4375rem; border-radius: 50%; background: currentColor; }
-    .prov { margin: .75rem 0 0; font: 650 1.5rem/1.1 var(--display); letter-spacing: -.01em; }
-    .kind, .email { margin: .25rem 0 0; font-size: .875rem; color: var(--mist); overflow-wrap: anywhere; }
-    .email { margin: 0; color: var(--paper); }
-    .back { margin: 1rem 0 0; font-size: .875rem; color: var(--c); }
-    .back b { display: block; font: 650 1.5rem/1.1 var(--display); }
-    .back span { display: block; font-size: .8125rem; color: var(--mist); overflow-wrap: anywhere; }
-    .warn { margin: .625rem 0 0; font-size: .875rem; color: var(--c); }
-
-    .detail { grid-area: detail; min-width: 0; }
-    .reading { margin: 0; font-size: .9375rem; color: var(--mist); }
-    .reading b { font: 650 1.125rem/1 var(--display); color: var(--paper); }
-    .note { margin: .75rem 0 0; font-size: .8125rem; color: var(--mist); max-width: 70ch; }
-    h3 { margin: 0 0 .625rem; font: 600 .9375rem/1.3 var(--text); }
-
-    /* Burn-up chart: time across the window, quota up the side. The dotted
-       diagonal is an even pace, the dot is now, the dashed line carries this
-       window's average pace forward. */
-    .burn { margin: 1.25rem 0 0; --n: 7; }
-    .plot {
-      position: relative;
-      height: 9rem;
-      margin-right: 2.75rem;
-      border-bottom: 1px solid rgba(166, 179, 211, .35);
-      background: repeating-linear-gradient(to right, transparent 0 calc(100% / var(--n) - 1px), rgba(45, 64, 105, .7) calc(100% / var(--n) - 1px) calc(100% / var(--n)));
-    }
-    .plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-    .gone { fill: rgba(141, 166, 255, .05); }
-    .ceil { stroke: var(--track); stroke-width: 1; }
-    .even { stroke: var(--mist); stroke-width: 1.5; stroke-dasharray: 1 5; stroke-linecap: round; }
-    .proj { stroke: var(--c); stroke-width: 2; stroke-dasharray: 7 5; }
-    .now {
-      position: absolute; width: .875rem; height: .875rem; margin: 0 0 -.4375rem -.4375rem;
-      border-radius: 50%; background: var(--c); box-shadow: 0 0 0 4px var(--deck);
-    }
-    .ylab { position: absolute; right: -2.75rem; width: 2.5rem; font-size: .75rem; color: var(--mist); transform: translateY(-50%); }
-    .out { position: absolute; top: 0; height: 100%; border-left: 1px dashed var(--closed); }
-    .out span { position: absolute; bottom: 100%; left: 0; transform: translateX(-50%); padding-bottom: .25rem; font-size: .75rem; font-weight: 600; color: var(--closed); white-space: nowrap; }
-    .days { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin: .375rem 2.75rem 0 0; font-size: .75rem; color: var(--mist); }
-    .days span { padding-left: .25rem; overflow: hidden; white-space: nowrap; }
-    .legend { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; margin: .625rem 0 0; padding: 0; list-style: none; font-size: .8125rem; color: var(--mist); }
-    .legend li { display: inline-flex; align-items: center; gap: .5rem; }
-    .legend svg { width: 1.5rem; height: .5rem; overflow: visible; }
-    .legend .proj-key svg { color: var(--c); }
-    .legend .dot { width: .625rem; height: .625rem; border-radius: 50%; background: var(--c); }
-
-    .facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem 1.5rem; margin: 1.25rem 0 0; }
-    .facts div { min-width: 0; }
-    .facts dt { font-size: .8125rem; color: var(--mist); }
-    .facts dd { margin: .125rem 0 0; font: 600 1.125rem/1.25 var(--display); }
-    .facts dd.sub { font: 400 .8125rem/1.35 var(--text); color: var(--mist); }
-    .chip { display: inline-block; padding: .125rem .625rem; border-radius: 99px; font: 600 .8125rem/1.5 var(--text); color: var(--night); background: var(--use); }
-    .chip.over { background: var(--wait); }
-    .chip.even { background: var(--ready); }
-    .chip.early { color: var(--paper); background: var(--track); }
-
-    /* Bars: one periwinkle on a quiet track. */
-    .rows { display: grid; gap: .625rem; margin-top: 1rem; }
-    .row { display: grid; grid-template-columns: clamp(4.5rem, 7vw, 6rem) minmax(3rem, 1fr) clamp(7.5rem, 10vw, 9rem); align-items: center; gap: .875rem; font-size: .875rem; }
-    .row .lbl { color: var(--mist); }
-    .row .val { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
-    .row.wide { grid-template-columns: minmax(0, 1fr) clamp(7.5rem, 10vw, 9rem); row-gap: .375rem; }
-    .row.wide .bar { grid-column: 1 / -1; }
-    .row.wide .lbl { color: var(--paper); overflow-wrap: anywhere; }
-    .bar { display: block; height: .5rem; background: var(--track); border-radius: 99px; overflow: hidden; }
-    .bar > span { display: block; height: 100%; min-width: 3px; background: var(--use); border-radius: 99px; transform-origin: left center; }
-
-    .plan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2.5rem; margin-top: 1.25rem; }
-    .lanes { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .875rem; margin: 1.25rem 0 0; font-size: .875rem; color: var(--mist); }
-    .pills { display: inline-flex; gap: .3rem; }
-    .pills i { width: 1.25rem; height: .75rem; border: 1.5px solid var(--use); border-radius: 99px; }
-    .pills i.on { background: var(--use); }
-    .split { display: flex; gap: 2px; height: .75rem; border-radius: 99px; overflow: hidden; }
-    .split span { display: block; height: 100%; min-width: 3px; }
-    .k1 { background: var(--use); }
-    .k2 { background: #5f78d6; }
-    .k3 { background: #c3cffb; }
-    .key { display: flex; flex-wrap: wrap; gap: .375rem 1.25rem; margin: .625rem 0 0; padding: 0; list-style: none; font-size: .8125rem; color: var(--mist); }
-    .key li { display: inline-flex; align-items: center; gap: .4rem; }
-    .key i { width: .625rem; height: .625rem; border-radius: 50%; }
-    .key b { font-weight: 600; color: var(--paper); }
-
-    .out-form { display: inline; margin: 0; }
-    .linkish { padding: 0; font: inherit; color: var(--paper); background: none; border: 0; text-decoration: underline; text-decoration-color: var(--track); text-underline-offset: .2em; cursor: pointer; }
-    footer { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-top: 2rem; font-size: .8125rem; color: var(--mist); }
-
-    #offline {
-      position: fixed; inset: auto 1rem 1rem 1rem; max-width: 30rem; margin: 0 auto; padding: .75rem 1rem;
-      border-radius: .75rem; background: var(--wait); color: var(--night); font-size: .875rem; font-weight: 600; text-align: center;
-    }
-
-    /* Sign-in panels: they appear only when an account needs one, and only
-       move when the owner clicks. */
-    .auth { margin-top: 1rem; }
-    .auth .lede { margin: 0 0 .625rem; font-size: .875rem; color: var(--mist); }
-    .act {
-      font: 600 .875rem/1.2 var(--text); padding: .625rem 1rem; border-radius: .625rem; cursor: pointer;
-      color: var(--night); background: var(--paper); border: 1px solid var(--paper);
-    }
-    .act.quiet { color: var(--paper); background: transparent; border-color: var(--track); }
-    .act:disabled { opacity: .6; cursor: progress; }
-    .flow { display: grid; gap: .75rem; margin-top: .25rem; padding: 1rem 1.125rem; background: var(--night); border: 1px solid var(--track); border-radius: 1rem; }
-    .flow[hidden] { display: none; }
-    .flow p { margin: 0; font-size: .875rem; color: var(--mist); }
-    .go { font: 650 1.125rem/1.3 var(--display); color: var(--paper); text-decoration-color: var(--use); overflow-wrap: anywhere; }
-    .devcode { font: 650 2rem/1.1 var(--display); letter-spacing: .08em; color: var(--paper); }
-    .codeform { display: flex; flex-wrap: wrap; align-items: end; gap: .625rem; }
-    .codeform .field { flex: 1 1 14rem; }
-    .msg:empty { display: none; }
-    .msg.bad { color: var(--closed); }
-    .row-acts { display: flex; flex-wrap: wrap; gap: .625rem; }
-
-    /* The one moment of motion: the dials sweep and the bars fill, once per
-       tab, panel by panel. */
-    .ring { animation: sweep 1.1s cubic-bezier(.2, .7, .2, 1) both; }
-    .bar > span, .split { animation: grow .8s cubic-bezier(.2, .7, .2, 1) both; }
-    .split { transform-origin: left center; }
-    .acct:nth-child(2) :is(.ring, .bar > span, .split) { animation-delay: .08s; }
-    .acct:nth-child(3) :is(.ring, .bar > span, .split) { animation-delay: .16s; }
-    .acct:nth-child(4) :is(.ring, .bar > span, .split) { animation-delay: .24s; }
-    .acct:nth-child(n+5) :is(.ring, .bar > span, .split) { animation-delay: .32s; }
-    @keyframes sweep { from { --p: 0; } }
-    @keyframes grow { from { transform: scaleX(0); } }
-    .settled :is(.ring, .bar > span, .split) { animation: none; }
-    @media (prefers-reduced-motion: reduce) {
-      .ring, .bar > span, .split { animation: none; }
-    }
-
-    @media (max-width: 64rem) {
-      .acct { grid-template-columns: clamp(8.5rem, 18vw, 11rem) minmax(0, 1fr); grid-template-areas: "gauge who" "detail detail"; }
-    }
-    @media (max-width: 52rem) {
-      .wrap { padding: 1.5rem 1rem 2.5rem; }
-      .top { grid-template-columns: 1fr; }
-      h1 { font-size: 2.25rem; }
-      .returns li { font-size: 1rem; }
-      .acct { padding: 1.25rem; gap: 1.25rem; border-radius: 1.25rem; }
-      .gauge { max-width: 8.5rem; }
-      .core { inset: 1.1rem; }
-      .big { font-size: 1.75rem; }
-      .core small { font-size: .75rem; }
-      .tick::before { top: -.6rem; height: .5rem; }
-      .ring, .gaps {
-        -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - .6rem), #000 calc(100% - .6rem + 1px));
-        mask: radial-gradient(farthest-side, transparent calc(100% - .6rem), #000 calc(100% - .6rem + 1px));
-      }
-      .row { grid-template-columns: 4.5rem minmax(3rem, 1fr) 7.5rem; gap: .5rem; }
-      .plan { grid-template-columns: 1fr; }
-      .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    }
-    @media (max-width: 30rem) {
-      .acct { grid-template-columns: 1fr; grid-template-areas: "gauge" "who" "detail"; }
-      .facts { grid-template-columns: 1fr; }
-      .days span:nth-child(even) { visibility: hidden; }
-    }
-  </style>
+{{template "console-head" .}}
 </head>
-<body>
+<body data-page="accounts">
+{{template "bar-accounts" .}}
 <main class="wrap">
-  <header class="top">
-    {{template "answer" .}}
-    <p class="pick">Which account to use: <code>cpami next</code>, or <code>GET /api/pick</code>.</p>
-  </header>
-  {{template "board" .}}
-  <footer>
-    <a href="/api/accounts">Accounts as JSON</a>
-    {{if .SignedIn}}<form class="out-form" method="post" action="/logout"><button type="submit" class="linkish">Sign out</button></form>{{else}}<a href="/login">Sign in</a>{{end}}
-    <span>CPAMI reads the gateway. Signing in is the only thing it writes.</span>
-  </footer>
+  {{template "accounts-head" .}}
+  {{template "dash" .}}
+  {{template "console-foot" .}}
 </main>
-<div id="offline" hidden>CPAMI is restarting. This page reconnects on its own.</div>
-<script>
-  // Refresh the answer and the board in place every 20 seconds: fetch the two
-  // regions, swap them by id, and leave focus, selection and scroll alone. The
-  // health poll keeps the offline banner honest while CPAMI restarts.
-  (function () {
-    var every = 20000, last = Date.now();
-    var root = document.documentElement;
-    var offline = document.getElementById('offline');
-    function editing() {
-      var el = document.activeElement;
-      return el && ['INPUT', 'TEXTAREA', 'BUTTON', 'SELECT'].indexOf(el.tagName) !== -1;
-    }
-    window.cpamiRefresh = function () { refresh(); };
-    function refresh() {
-      fetch('/fragment', { cache: 'no-store' }).then(function (r) {
-        if (!r.ok) throw new Error('fragment ' + r.status);
-        return r.text();
-      }).then(function (html) {
-        var doc = new DOMParser().parseFromString(html, 'text/html');
-        // Swapped-in meters must not replay the reveal.
-        root.classList.add('settled');
-        ['answer', 'board'].forEach(function (id) {
-          var next = doc.getElementById(id), now = document.getElementById(id);
-          if (next && now) now.replaceWith(next);
-        });
-        offline.hidden = true;
-      }).catch(function () {
-        offline.hidden = false;
-      });
-    }
-    setInterval(function () {
-      fetch('/healthz', { cache: 'no-store' }).then(function (r) {
-        if (!r.ok) throw new Error('down');
-        offline.hidden = true;
-        if (Date.now() - last >= every && !editing() && !document.querySelector('.auth.active')) {
-          last = Date.now();
-          refresh();
-        }
-      }).catch(function () {
-        offline.hidden = false;
-      });
-    }, 2000);
-  })();
-</script>
-<script>
-  // Sign-in panels. The board is swapped every 20 seconds, so the handlers live
-  // on the document, and a panel marked active pauses the swap until it ends.
-  // The page never holds the management key: these calls carry no credentials.
-  (function () {
-    function call(method, url, body) {
-      var opts = { method: method, cache: 'no-store', headers: { 'Accept': 'application/json' } };
-      if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
-      return fetch(url, opts).then(function (r) {
-        return r.json().catch(function () { return {}; }).then(function (j) {
-          // A write needs the session. When it is missing or expired, send the
-          // browser to the form rather than leaving an error in the panel.
-          if (r.status === 401) {
-            if (location.pathname !== '/login') location.assign('/login');
-            throw new Error('Signed out. Signing you in again.');
-          }
-          if (!r.ok) throw new Error(j.error || ('CPAMI answered ' + r.status + ' for ' + url));
-          return j;
-        });
-      });
-    }
-    function say(box, text, bad) {
-      var m = box.querySelector('.msg');
-      if (!m) return;
-      m.textContent = text || '';
-      m.classList.toggle('bad', !!bad);
-    }
-    function stop(box) {
-      clearInterval(box._poll);
-      box.classList.remove('active');
-    }
-    function finish(box) {
-      stop(box);
-      window.cpamiRefresh();
-    }
-    function poll(box, every, url, check) {
-      clearInterval(box._poll);
-      box._poll = setInterval(function () {
-        call('GET', url).then(function (j) { check(j); }).catch(function (e) { say(box, e.message, true); });
-      }, every);
-    }
-
-    // Gateway accounts: Sign in again, paste the code, wait for done.
-    function start(box, btn) {
-      btn.disabled = true;
-      say(box, '');
-      call('GET', '/api/auth/start?provider=' + encodeURIComponent(box.dataset.provider)).then(function (j) {
-        box._state = j.state;
-        box.classList.add('active');
-        var go = box.querySelector('.go');
-        go.href = j.url;
-        box.querySelector('.flow').hidden = false;
-        btn.hidden = true;
-        box.querySelector('input[name=code]').value = '';
-      }).catch(function (e) { say(box, e.message, true); }).then(function () { btn.disabled = false; });
-    }
-    function submit(box, form) {
-      var input = form.querySelector('input[name=code]');
-      var code = input.value.replace(/\s+/g, '');
-      if (!code) return;
-      var btn = form.querySelector('button[type=submit]');
-      btn.disabled = true;
-      say(box, 'Checking the code.');
-      call('POST', '/api/auth/callback', { provider: box.dataset.provider, state: box._state, code: code }).then(function () {
-        say(box, 'Code accepted. Waiting for the gateway to finish the sign-in.');
-        poll(box, 2000, '/api/auth/status?state=' + encodeURIComponent(box._state), function (j) {
-          if (j.status === 'done') { say(box, 'Signed in.'); finish(box); }
-          else if (j.status === 'failed') { stop(box); box.classList.add('active'); btn.disabled = false; say(box, (j.error || 'The sign-in failed.') + ' Paste the code again, or start over.', true); }
-        });
-      }).catch(function (e) { btn.disabled = false; say(box, e.message, true); });
-    }
-    function cancel(box) {
-      var state = box._state;
-      stop(box);
-      box.querySelector('.flow').hidden = true;
-      box.querySelector('[data-do=start]').hidden = false;
-      say(box, '');
-      if (state) call('DELETE', '/api/auth/session?state=' + encodeURIComponent(state)).catch(function () {});
-    }
-
-    // OpenScale: start a device sign-in, show the link and code, wait.
-    function osStart(box, btn) {
-      btn.disabled = true;
-      say(box, '');
-      call('POST', '/api/openscale/session').then(function (j) {
-        box.classList.add('active');
-        var go = box.querySelector('.go');
-        go.href = j.url;
-        go.textContent = j.url;
-        box.querySelector('.devcode').textContent = j.code || '';
-        box.querySelector('.flow').hidden = false;
-        btn.hidden = true;
-        poll(box, 3000, '/api/openscale/session/status', function (s) {
-          if (s.state === 'signed-in') { say(box, 'Signed in to OpenScale.'); finish(box); }
-          else if (s.state === 'expired' || s.state === 'error' || s.state === 'none') {
-            stop(box);
-            box.querySelector('.flow').hidden = true;
-            btn.hidden = false;
-            say(box, s.state === 'expired' ? 'The code expired. Sign in again for a new one.' : (s.error || 'The sign-in stopped.'), true);
-          }
-        });
-      }).catch(function (e) { say(box, e.message, true); }).then(function () { btn.disabled = false; });
-    }
-    function osSignOut(box) {
-      stop(box);
-      call('DELETE', '/api/openscale/session').then(function () {
-        var flow = box.querySelector('.flow');
-        if (flow) { flow.hidden = true; box.querySelector('[data-do=os-start]').hidden = false; say(box, ''); }
-        else { window.cpamiRefresh(); }
-      }).catch(function (e) { say(box, e.message, true); });
-    }
-
-    document.addEventListener('click', function (ev) {
-      var btn = ev.target.closest('[data-do]');
-      if (!btn) return;
-      var box = btn.closest('.auth');
-      var act = btn.dataset.do;
-      if (act === 'start') start(box, btn);
-      else if (act === 'cancel') cancel(box);
-      else if (act === 'os-start') osStart(box, btn);
-      else if (act === 'os-signout') osSignOut(box);
-    });
-    document.addEventListener('submit', function (ev) {
-      var form = ev.target.closest('.codeform');
-      if (!form) return;
-      ev.preventDefault();
-      submit(form.closest('.auth'), form);
-    });
-  })();
-</script>
+{{template "console-scripts" .}}
 </body>
 </html>
+{{end}}
+
+{{define "fragment-accounts"}}{{template "asof" .}}{{template "accounts-head" .}}{{template "dash" .}}{{end}}
+
+{{define "accounts-head"}}
+{{$b := board .Snapshot.AsOf}}
+<div id="accounts-head" class="page-head">
+  <h1>Accounts</h1>
+  <p>{{$b.Ready .Snapshot.Accounts}} of {{len .Snapshot.Accounts}} can take work now. Ready accounts come first; each name opens its panel on the dashboard.</p>
+</div>
 {{end}}
 
 {{define "fragment"}}{{template "answer" .}}{{template "board" .}}{{end}}
@@ -487,7 +34,6 @@
 {{$all := len .Snapshot.Accounts}}
 {{$ready := $b.Ready .Snapshot.Accounts}}
 <div id="answer">
-  <p class="mast"><strong>CPAMI</strong><span class="live">As of <span class="nb">{{.Snapshot.AsOf.Format "15:04:05Z"}}</span>, refreshes every 20 seconds</span></p>
   <h1>{{if eq $all 0}}No accounts found. CPAMI lists an account once the gateway or a provider key answers.{{else if eq $ready $all}}{{if eq $all 1}}The one account can take work now.{{else}}All {{$all}} accounts can take work now.{{end}}{{else if eq $ready 0}}No account can take work now.{{else}}{{$ready}} of {{$all}} accounts can take work now.{{end}}</h1>
   {{if lt $ready $all}}
   <ul class="returns">
@@ -510,7 +56,7 @@
     {{else if eq .Quota.Kind "credits"}}{{with .Quota.Credits}}{{$fill = $b.Pct .Used .Total}}{{$n = 10}}{{end}}
     {{else if eq .Quota.Kind "plan"}}{{with .Quota.Plan}}{{if and .Peak .Limits}}{{$fill = $b.Pct .Peak.Tokens .Limits.TokensPerMinute}}{{$n = 10}}{{end}}{{end}}
     {{end}}
-    <article class="acct st-{{.Status}}" aria-labelledby="acct-{{$i}}">
+    <article class="acct st-{{.Status}}" aria-labelledby="acct-{{anchor .ID}}">
 
       <div class="gauge">
         <div class="dial" style="--p: {{printf "%.1f" $fill}}; --n: {{$n}}{{if ge $tick 0.0}}; --e: {{printf "%.1f" $tick}}{{end}}" aria-hidden="true">
@@ -534,7 +80,7 @@
 
       <div class="who">
         <p class="status">{{if eq .Status "ready"}}Ready{{else if eq .Status "closed"}}Closed{{else if eq .Status "signed-out"}}Signed out{{else if eq .Status "waiting"}}Waiting{{else if eq .Status "disabled"}}Disabled{{else}}Not reported{{end}}</p>
-        <h2 class="prov" id="acct-{{$i}}">{{provider .ID}}</h2>
+        <h2 class="prov" id="acct-{{anchor .ID}}">{{provider .ID}}</h2>
         <p class="kind">{{if eq .Kind "api-key"}}API key{{else if eq .Kind "subscription"}}Subscription{{else}}{{.Kind}}{{end}}</p>
         {{with .Email}}<p class="email">{{.}}</p>{{end}}
         {{if or (eq .Status "closed") (eq .Status "waiting")}}{{if $b.IsTime .BackAt}}

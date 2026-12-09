@@ -137,6 +137,10 @@ type Concurrency struct {
 	InUse  *int   `json:"in_use,omitempty"`
 	Source string `json:"source"` // "provider" | "not reported"
 	Reason string `json:"reason,omitempty"`
+
+	// tierLanes is the largest prioritySlots among the plan's tiers, 0 when the
+	// plan was not read. It feeds LanesTotal and is not part of the output.
+	tierLanes int
 }
 
 // Status is the one word a reader needs about an account. It is derived here so
@@ -192,6 +196,10 @@ type Account struct {
 	// whose status is not "active"). It is not part of the typed model; Status
 	// carries the result.
 	signedOut bool
+
+	// cooldownAt is the gateway's own "not before" for the credential. It is
+	// not part of the typed model; BackAt and Warning carry it.
+	cooldownAt string
 }
 
 // Registry gathers every configured account. It holds no state between reads:
@@ -290,6 +298,18 @@ func (r *Registry) List(ctx context.Context) (Snapshot, error) {
 // the rest says.
 func derive(a *Account) {
 	deriveQuota(a)
+	// A credential-scope cooldown is the gateway saying "not before then". It
+	// turns a usable account into a waiting one, and pins the time either way;
+	// a quota that is already spent keeps its own reason.
+	if a.cooldownAt != "" {
+		if a.Usable {
+			a.Usable = false
+			a.Warning = joinWarning(a.Warning, "rate limited; retry at "+a.cooldownAt)
+		}
+		if a.BackAt == "" {
+			a.BackAt = a.cooldownAt
+		}
+	}
 	a.Status = statusFor(*a)
 }
 
@@ -304,7 +324,7 @@ func statusFor(a Account) Status {
 		return StatusDisabled
 	case a.Usable:
 		return StatusReady
-	case base == "rate limit reached":
+	case base == "rate limit reached", base == "rate limited":
 		return StatusWaiting
 	case base == "signed out":
 		return StatusSignedOut

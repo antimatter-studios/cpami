@@ -101,8 +101,15 @@ func (r *Registry) gatewayAccounts(ctx context.Context) ([]Account, error) {
 			AccountType    string `json:"account_type"`
 			Disabled       bool   `json:"disabled"`
 			Status         string `json:"status"`
+			StatusMessage  string `json:"status_message"`
 			NextRetryAfter string `json:"next_retry_after"`
-			Quota          struct {
+			Cooldowns      []struct {
+				Scope            string `json:"scope"`
+				Reason           string `json:"reason"`
+				RetryAt          string `json:"retry_at"`
+				RemainingSeconds int64  `json:"remaining_seconds"`
+			} `json:"cooldowns"`
+			Quota struct {
 				ObservedAt string            `json:"observed_at"`
 				Signals    map[string]string `json:"signals"`
 			} `json:"quota"`
@@ -127,9 +134,14 @@ func (r *Registry) gatewayAccounts(ctx context.Context) ([]Account, error) {
 			AccountType: f.AccountType,
 			Disabled:    f.Disabled,
 			BackAt:      stamp(f.NextRetryAfter),
+			cooldownAt:  credentialCooldown(f.Cooldowns),
 			observedAt:  stamp(f.Quota.ObservedAt),
 			Quota:       Quota{Kind: QuotaUnknown, Reason: "gateway returned no quota signals"},
 		}
+		// The gateway records the provider's own "usage limit reached"
+		// message, which names the window length. It is the only place that
+		// says how long the window is, so the label is the provider's.
+		fromStatus := statusMessageWindow(f.StatusMessage)
 		switch f.Provider {
 		case "claude":
 			util, uerr := strconv.ParseFloat(f.Quota.Signals["Anthropic-Ratelimit-Unified-7d-Utilization"], 64)
@@ -141,6 +153,7 @@ func (r *Registry) gatewayAccounts(ctx context.Context) ([]Account, error) {
 					UsedPercentage:      used,
 					RemainingPercentage: maxf(0, 100-used),
 					ResetAt:             epoch(f.Quota.Signals["Anthropic-Ratelimit-Unified-7d-Reset"]),
+					WindowMinutes:       fromStatus,
 					Status:              f.Quota.Signals["Anthropic-Ratelimit-Unified-7d-Status"],
 					ObservedAt:          stamp(f.Quota.ObservedAt),
 				}}
@@ -148,7 +161,7 @@ func (r *Registry) gatewayAccounts(ctx context.Context) ([]Account, error) {
 		case "codex":
 			used, uerr := strconv.ParseFloat(f.Quota.Signals["X-Codex-Primary-Used-Percent"], 64)
 			if uerr == nil {
-				minutes := f.Quota.Signals["X-Codex-Primary-Window-Minutes"]
+				minutes := firstNonEmpty(f.Quota.Signals["X-Codex-Primary-Window-Minutes"], fromStatus)
 				a.Quota = Quota{Kind: QuotaWindow, Window: &Window{
 					Name:                "primary",
 					Label:               windowLabel(minutes),
@@ -167,6 +180,42 @@ func (r *Registry) gatewayAccounts(ctx context.Context) ([]Account, error) {
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// statusMessageWindow reads the window length out of the gateway's recorded
+// provider message. It is a JSON string when the provider sent one, and the
+// message is kept verbatim, so a broken one is simply no answer.
+func statusMessageWindow(msg string) string {
+	if msg == "" {
+		return ""
+	}
+	var m struct {
+		LimitWindowMinutes int64 `json:"limit_window_minutes"`
+	}
+	if err := json.Unmarshal([]byte(msg), &m); err != nil || m.LimitWindowMinutes <= 0 {
+		return ""
+	}
+	return strconv.FormatInt(m.LimitWindowMinutes, 10)
+}
+
+// credentialCooldown returns the gateway's own retry time for the credential,
+// from a credential-scope cooldown that has not expired. A model-scope cooldown
+// blocks one model, not the account, so it is ignored here.
+func credentialCooldown(cs []struct {
+	Scope            string `json:"scope"`
+	Reason           string `json:"reason"`
+	RetryAt          string `json:"retry_at"`
+	RemainingSeconds int64  `json:"remaining_seconds"`
+}) string {
+	for _, c := range cs {
+		if c.Scope != "credential" || c.RemainingSeconds <= 0 {
+			continue
+		}
+		if t := stamp(c.RetryAt); t != "" {
+			return t
+		}
+	}
+	return ""
 }
 
 // Health checks that the gateway answers and accepts the configured management

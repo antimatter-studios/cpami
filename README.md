@@ -108,10 +108,12 @@ the file with an editor or use the environment.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/` | HTML dashboard |
-| GET | `/fragment` | the dashboard's answer and board regions, `Cache-Control: no-store`; the page swaps it in every 20 seconds |
+| GET | `/` | the dashboard: the answer, when a blocked account returns, and one compact row per account |
+| GET | `/accounts` | the accounts section: one panel per account, with its dial, chart and actions |
+| GET | `/fragment?page=dashboard\|accounts` | that page's regions, `Cache-Control: no-store`; the page swaps it in every 20 seconds |
 | GET | `/api/accounts` | `{as_of, accounts[]}` |
 | GET | `/api/accounts/{id}` | one account |
+| GET | `/api/pulse` | `{as_of, buckets[{time,success,failed}], success, failed, requests}`: the last 12 of the gateway's 10-minute buckets summed over every credential, `Cache-Control: no-store`. One read of `auth-files`; `502` with the same shape and an `error` when the gateway cannot be read. The dashboard polls it every 5 seconds |
 | GET | `/api/pick?type=claude` | the account to use now, as an account object; `409 {"error":"no usable account"}` when none |
 | GET | `/api/next` | the same as `/api/pick` |
 | GET | `/healthz` | `ok` |
@@ -135,6 +137,11 @@ the configured one is refused without calling the gateway. If the gateway cannot
 be reached the answer is `503`, which is not remembered, so the next request asks
 again. With no management key configured every request but `/healthz` is `401`.
 The key is never logged and never written to a response.
+
+The browser session is a cookie signed with the management key:
+`base64url({"exp":<unix>}) "." base64url(HMAC-SHA256(key, payload))`, valid for 12
+hours, `HttpOnly`, `SameSite=Strict`, `Secure` under TLS. It holds no state on the
+server, so a restart does not sign the browser out; changing the key does.
 
 The browser page needs the same header, so a plain browser cannot open it: use a
 client or proxy that adds `Authorization`, or `curl -H "Authorization: Bearer $KEY"`.
@@ -351,8 +358,9 @@ file, with no CA bundle, no shell and no user database. The image runs
 - The root filesystem is read-only; the one writable mount is an `emptyDir` at
   `/state` for the OpenScale device token (`CPAMI_OPENSCALE_SESSION`). It is
   lost with the pod, which costs one approval; a PVC keeps it.
-- One replica, because the login session and the verified key hash are per
-  process. Nothing else needs it.
+- One replica is enough, and the login session no longer needs it: the session
+  cookie is signed with the management key, so any replica or a restart accepts
+  it. Only the verified key hash is per process, and it costs one gateway call.
 - The container sets `runAsNonRoot: false` on purpose: a `scratch` image has no
   `/etc/passwd`, so there is no user to name and the binary runs as root. It keeps
   `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true` and
