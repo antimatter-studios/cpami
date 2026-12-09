@@ -17,6 +17,3 @@
 .DS_Store
 *.swp
 *~
-
-# Screenshots show real account identities, so they stay local.
-/docs/history/*.png

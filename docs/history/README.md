@@ -3,9 +3,8 @@
 Every visual change to the CPAMI page leaves an before and an after here, named
 for the change, captured from the running page rather than from source.
 
-The images are not committed: they show real account identities. `.gitignore`
-keeps `docs/history/*.png` local, so this file is the record that travels and
-the pictures stay on the machine that took them.
+Every address in a capture is blacked out before it is committed, so the images
+can travel without publishing an account identity.
 
 | When (UTC) | Change | Before | After |
 |---|---|---|---|

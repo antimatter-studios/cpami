@@ -3,6 +3,8 @@
 One list of every agent account, with a typed quota, and a recommendation of
 which one to use now.
 
+![The accounts page](docs/history/2026-12-09T17-09-19Z-footer-sign-in-after.png)
+
 | | |
 |---|---|
 | **One list** | Claude, Codex, OpenRouter and OpenScale in one `accounts[]`, each with a quota that says what kind it is. |
