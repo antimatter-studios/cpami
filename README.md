@@ -33,6 +33,11 @@ Homebrew, Windows, and setting up the management key on each:
 
 ## Run
 
+`cpami` with no arguments prints a short screen: what it is, the commands, where
+the config file lives, and whether the gateway and the key are set. It starts
+nothing. `cpami serve` runs the dashboard and the HTTP API; a bare flag
+(`cpami --dashboard-url …`) still serves, so an older command line keeps working.
+
 ```sh
 export CPAMI_GATEWAY_URL=https://gateway.example   # the CLIProxyAPI gateway; required, no default
 export CPAMI_MANAGEMENT_KEY=...      # gateway /v0/management secret (64 hex, bare); the one secret

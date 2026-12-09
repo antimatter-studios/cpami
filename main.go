@@ -90,6 +90,10 @@ func main() {
 // run dispatches one command line and returns the exit code.
 func run(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
 	switch {
+	// The bare command is the landing screen, not a server: typing "cpami" to
+	// see what it does must not start a listener.
+	case len(args) == 0:
+		return info(stdout, stderr, getenv)
 	case len(args) > 0 && args[0] == "version":
 		if len(args) > 1 {
 			fmt.Fprintf(stderr, "cpami version: unexpected argument %q\n", args[1])
@@ -110,6 +114,56 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 	// Everything else, nothing included, is a CLI command: with no command cli.Run
 	// lists them, and a leading flag that is not --version or --help is not one.
 	return cli.Run(args, stdout, stderr, getenv)
+}
+
+// info is the screen the bare command prints: what CPAMI is, what a person does
+// with it, and where its settings come from. It never prints a secret, and it
+// never starts a listener.
+func info(stdout, stderr io.Writer, getenv func(string) string) int {
+	path := config.ResolvePath("", getenv, runtime.GOOS)
+	conf, err := config.Layered("", getenv, runtime.GOOS)
+	if err != nil {
+		fmt.Fprintf(stderr, "cpami: %v\n", err)
+		return cli.ExitFail
+	}
+
+	fmt.Fprintln(stdout, versionLine())
+	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, "One list of every agent account beside the CLIProxyAPI gateway, with a")
+	fmt.Fprintln(stdout, "typed quota and a recommendation of which account to use now.")
+	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, "usage: cpami <command> [options]")
+	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, "  cpami serve               the dashboard and the HTTP API")
+	fmt.Fprintln(stdout, "  cpami account list        every account, as JSON")
+	fmt.Fprintln(stdout, "  cpami next                the account to use now")
+	fmt.Fprintln(stdout, "  cpami config list         the settings, the secret masked")
+	fmt.Fprintln(stdout, "  cpami --help              every command and every option")
+	fmt.Fprintln(stdout)
+	fmt.Fprintf(stdout, "settings: %s\n", path)
+	for _, key := range []struct{ name, shown string }{
+		{"gateway-url", firstNonEmpty(conf("CPAMI_GATEWAY_URL"), "not set")},
+		{"management-key", func() string {
+			if conf("CPAMI_MANAGEMENT_KEY") == "" {
+				return "not set"
+			}
+			return "set"
+		}()},
+		{"dashboard-url", firstNonEmpty(conf("CPAMI_DASHBOARD_URL"), "not set")},
+	} {
+		fmt.Fprintf(stdout, "  %-16s %s\n", key.name, key.shown)
+	}
+	return cli.ExitOK
+}
+
+// firstNonEmpty is the info screen's small defaulting helper.
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 // serve runs the dashboard and returns the exit code.

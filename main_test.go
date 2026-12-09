@@ -18,6 +18,59 @@ func runMain(args ...string) (code int, stdout, stderr string) {
 	return code, out.String(), errb.String()
 }
 
+// The bare command is the landing screen: it must not start a server, must not
+// print a secret, and says where the settings come from.
+func TestBareCommandPrintsInfo(t *testing.T) {
+	stamp(t, "1.2.3", "abc1234", "2026-12-10T00:00:00Z")
+	code, out, errb := runMain()
+	if code != 0 || errb != "" {
+		t.Fatalf("cpami = exit %d, stderr %q", code, errb)
+	}
+	for _, want := range []string{
+		"cpami 1.2.3 (commit abc1234, built 2026-12-10T00:00:00Z)",
+		"cpami serve",
+		"cpami account list",
+		"cpami next",
+		"settings:",
+		"gateway-url",
+		"management-key",
+		"not set",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the info screen does not say %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "listening on") {
+		t.Errorf("the bare command started the server:\n%s", out)
+	}
+}
+
+// A key in the environment is shown as "set", never as its value.
+func TestBareCommandMasksTheKey(t *testing.T) {
+	var out, errb bytes.Buffer
+	code := run(nil, &out, &errb, func(k string) string {
+		switch k {
+		case "CPAMI_MANAGEMENT_KEY":
+			return "SECRET-VALUE"
+		case "CPAMI_GATEWAY_URL":
+			return "http://gw"
+		}
+		return ""
+	})
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if strings.Contains(out.String(), "SECRET-VALUE") {
+		t.Errorf("the info screen printed the key:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "management-key") || !strings.Contains(out.String(), "set") {
+		t.Errorf("the info screen must say the key is set:\n%s", out.String())
+	}
+	if !strings.Contains(out.String(), "http://gw") {
+		t.Errorf("the info screen must show the gateway URL:\n%s", out.String())
+	}
+}
+
 func stamp(t *testing.T, v, c, d string) {
 	t.Helper()
 	ov, oc, od := version, commit, date
