@@ -6,6 +6,8 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.6] — 2026-12-10
+
 ### Changed
 
 - **One way to ask for the version: `cpami --version` (or `-V`).** The `version`
