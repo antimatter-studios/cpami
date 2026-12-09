@@ -1,0 +1,18 @@
+root = "."
+tmp_dir = "/tmp/cpami-air"
+
+[build]
+  cmd = "go build -trimpath -o /tmp/cpami-air/cpami ."
+  bin = "/tmp/cpami-air/cpami"
+  include_ext = ["go", "html", "mod"]
+  exclude_dir = ["deploy", ".git", "tmp"]
+  delay = 800
+  stop_on_error = false
+  send_interrupt = true
+  kill_delay = "6s"
+
+[log]
+  time = true
+
+[misc]
+  clean_on_exit = false

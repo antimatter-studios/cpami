@@ -1,0 +1,372 @@
+// Package cli is CPAMI's command-line mode: the same account list and
+// recommendation as the HTTP API, for a shell script or an agent that does not
+// want a server.
+//
+// Every command except next prints stable JSON on stdout, indented the way the
+// HTTP API indents it; next prints the account id, or JSON with -json. Errors go
+// to stderr. The management key comes only from the environment
+// (CPAMI_MANAGEMENT_KEY) or the local config file, never from a flag, so it never
+// shows in a process list. The environment wins over the file.
+//
+// Nothing here records anything: next reads the accounts and says which to use.
+//
+// Exit codes: 0 ok, 1 failure, 2 usage error, 3 next found nothing usable.
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"runtime"
+	"time"
+
+	"cpami/internal/accounts"
+	"cpami/internal/config"
+)
+
+// Exit codes.
+const (
+	ExitOK    = 0
+	ExitFail  = 1
+	ExitUsage = 2
+	ExitNone  = 3
+)
+
+const usage = `usage: cpami <command> [flags]
+
+commands:
+  serve    [-addr :8099] [-gateway URL]            run the dashboard and HTTP API (the default)
+  account list  [-usable] [-type NAME] [-provider NAME]   every account, as {as_of, accounts[]}
+  account quota <id>                               one account; exit 1 if unknown
+  next     [-type NAME] [-provider NAME] [-account ID] [-lines] [-json]
+                                                   the account to use now: its id (-lines a
+                                                   one-line summary, -json the account);
+                                                   records nothing; exit 3 if none is usable
+                                                   (pick is an alias)
+  health                                           ok, or the gateway error (exit 1)
+  config   path | list [-reveal] | get KEY | set KEY VALUE | unset KEY
+                                                   the local config file; exit 2 on an unknown key
+  version                                          print the version (also: cpami --version)
+
+every command except serve takes -gateway URL (overrides CPAMI_GATEWAY_URL),
+-config PATH (overrides CPAMI_CONFIG) and -quiet (no output on success; errors
+still print).
+
+settings come from, first match wins: the flag, the environment, the config file
+(default $XDG_CONFIG_HOME/cpami/config.json, else ~/.config/cpami/config.json),
+then the default. config keys (exactly four): dashboard, gateway,
+management_key, addr. the environment names are CPAMI_DASHBOARD_URL,
+CPAMI_GATEWAY_URL, CPAMI_MANAGEMENT_KEY, CPAMI_ADDR. management_key is the only
+secret: config list shows it as "set". the same key is the bearer cpami serve
+asks of its callers. every provider is read through the gateway, so there is no
+provider key. CPAMI_OPENSCALE_LANES (environment only) is the lane count when the
+plan names none. CPAMI_OPENSCALE_SESSION (environment only) is the file that holds
+the OpenScale sign-in (default openscale.json beside the config file); the
+dashboard writes it, and the live lane count is read with it.
+
+config set takes the value as an argument, which a process list shows; for the
+management key, prefer the environment or edit the file (it is kept 0600).
+
+exit codes: 0 ok, 1 failure, 2 usage error, 3 nothing usable (next)
+`
+
+// Run executes one command and returns its exit code. args excludes the program
+// name. getenv is os.Getenv in production and a map lookup in tests.
+func Run(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
+	r := &runner{out: stdout, err: stderr, getenv: getenv, goos: runtime.GOOS}
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return ExitUsage
+	}
+	switch args[0] {
+	case "help", "-h", "-help", "--help":
+		fmt.Fprint(stdout, usage)
+		return ExitOK
+	case "account":
+		if len(args) < 2 {
+			return r.usageErr("account needs a subcommand: list or quota")
+		}
+		switch args[1] {
+		case "list":
+			return r.accountList(args[2:])
+		case "quota":
+			return r.accountQuota(args[2:])
+		}
+		return r.usageErr("unknown account subcommand %q (want list or quota)", args[1])
+	case "next", "pick": // pick is the old name
+		return r.next(args[1:])
+	case "health":
+		return r.health(args[1:])
+	case "config":
+		return r.configCmd(args[1:])
+	}
+	return r.usageErr("unknown command %q", args[0])
+}
+
+type runner struct {
+	out, err io.Writer
+	getenv   func(string) string
+	goos     string // runtime.GOOS; a test sets "windows" to check the Windows paths
+}
+
+// common is the flags every command shares.
+type common struct {
+	gateway string
+	config  string
+	quiet   bool
+}
+
+func (r *runner) flags(name string) (*flag.FlagSet, *common) {
+	fs := flag.NewFlagSet("cpami "+name, flag.ContinueOnError)
+	fs.SetOutput(r.err)
+	c := &common{}
+	fs.StringVar(&c.gateway, "gateway", "", "gateway URL (default $CPAMI_GATEWAY_URL)")
+	fs.StringVar(&c.config, "config", "", "config file (default $CPAMI_CONFIG, else the user's cpami/config.json)")
+	fs.BoolVar(&c.quiet, "quiet", false, "print nothing on success")
+	return fs, c
+}
+
+// parse reads flags that may come before or after positional arguments, so
+// "account quota ID -gateway URL" works as well as "-gateway URL ID". done is
+// true when the caller should return code (a usage error, or -h).
+func (r *runner) parse(fs *flag.FlagSet, args []string) (pos []string, code int, done bool) {
+	for {
+		if err := fs.Parse(args); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return nil, ExitOK, true
+			}
+			return nil, ExitUsage, true // the flag package already printed why
+		}
+		if fs.NArg() == 0 {
+			return pos, 0, false
+		}
+		pos = append(pos, fs.Arg(0))
+		args = fs.Args()[1:]
+	}
+}
+
+// registry configures a Registry: the flag, then the environment, then the config
+// file, then the default. A config file that cannot be read is an error; a
+// missing one is not.
+func (r *runner) registry(c *common) (*accounts.Registry, error) {
+	getenv, err := config.Layered(c.config, r.getenv, r.goos)
+	if err != nil {
+		return nil, err
+	}
+	reg := accounts.NewRegistry()
+	reg.ConfigureFromEnv(getenv)
+	if c.gateway != "" {
+		reg.GatewayURL = c.gateway
+	}
+	return reg, nil
+}
+
+func (r *runner) usageErr(format string, a ...any) int {
+	fmt.Fprintf(r.err, "cpami: "+format+"\n\n", a...)
+	fmt.Fprint(r.err, usage)
+	return ExitUsage
+}
+
+func (r *runner) fail(format string, a ...any) int {
+	fmt.Fprintf(r.err, "cpami: "+format+"\n", a...)
+	return ExitFail
+}
+
+// emit prints v as the HTTP API does (one-space indent), unless -quiet.
+func (r *runner) emit(c *common, v any) {
+	if c.quiet {
+		return
+	}
+	enc := json.NewEncoder(r.out)
+	enc.SetIndent("", " ")
+	_ = enc.Encode(v)
+}
+
+func ctx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), 60*time.Second)
+}
+
+func (r *runner) accountList(args []string) int {
+	fs, c := r.flags("account list")
+	usable := fs.Bool("usable", false, "only accounts that can be used now")
+	typ := fs.String("type", "", "only this provider (claude, codex, openrouter, openscale)")
+	provider := fs.String("provider", "", "only this provider; same as -type")
+	lines := fs.Bool("lines", false, "one compact JSON object per account")
+	pos, code, done := r.parse(fs, args)
+	if done {
+		return code
+	}
+	if len(pos) > 0 {
+		return r.usageErr("account list takes no arguments, got %q", pos[0])
+	}
+	reg, err := r.registry(c)
+	if err != nil {
+		return r.fail("%v", err)
+	}
+	cx, cancel := ctx()
+	defer cancel()
+	snap, err := reg.List(cx)
+	if err != nil {
+		return r.fail("%v", err)
+	}
+	selected := snap.Select(*usable, accounts.Filter{Type: *typ, Provider: *provider})
+	if *lines {
+		enc := json.NewEncoder(r.out)
+		for _, a := range selected.Accounts {
+			if err := enc.Encode(a); err != nil {
+				return r.fail("%v", err)
+			}
+		}
+		return ExitOK
+	}
+	r.emit(c, selected)
+	return ExitOK
+}
+
+func (r *runner) accountQuota(args []string) int {
+	fs, c := r.flags("account quota")
+	pos, code, done := r.parse(fs, args)
+	if done {
+		return code
+	}
+	if len(pos) != 1 {
+		return r.usageErr("account quota needs exactly one account id")
+	}
+	reg, err := r.registry(c)
+	if err != nil {
+		return r.fail("%v", err)
+	}
+	cx, cancel := ctx()
+	defer cancel()
+	snap, err := reg.List(cx)
+	if err != nil {
+		return r.fail("%v", err)
+	}
+	for _, a := range snap.Accounts {
+		if a.ID == pos[0] {
+			r.emit(c, a)
+			return ExitOK
+		}
+	}
+	return r.fail("unknown account %q", pos[0])
+}
+
+// next is `cpami next`: which account to use now. It reads the accounts and
+// answers; nothing is recorded, so asking twice gives the same answer for the
+// same quota.
+func (r *runner) next(args []string) int {
+	fs, c := r.flags("next")
+	typ := fs.String("type", "", "only this provider (claude, codex, openrouter, openscale; opencode is openscale then openrouter)")
+	provider := fs.String("provider", "", "only this provider; same as -type")
+	account := fs.String("account", "", "use this account id, whatever the ranking says")
+	lines := fs.Bool("lines", false, "print a one-line summary instead of the id")
+	asJSON := fs.Bool("json", false, "print the account as JSON instead of the id")
+	pos, code, done := r.parse(fs, args)
+	if done {
+		return code
+	}
+	if len(pos) > 0 {
+		return r.usageErr("next takes no arguments, got %q", pos[0])
+	}
+	if *lines && *asJSON {
+		return r.usageErr("next: -lines and -json cannot be used together")
+	}
+	filter := accounts.Filter{Type: *typ, Provider: *provider}
+	reg, err := r.registry(c)
+	if err != nil {
+		return r.fail("%v", err)
+	}
+	cx, cancel := ctx()
+	defer cancel()
+	a, snap, err := reg.Next(cx, filter, *account)
+	switch {
+	case err == nil:
+		switch {
+		case c.quiet:
+		case *asJSON:
+			r.emit(c, a)
+		case *lines:
+			fmt.Fprintln(r.out, summary(a))
+		default:
+			fmt.Fprintln(r.out, a.ID)
+		}
+		return ExitOK
+	case errors.Is(err, accounts.ErrNoAccount):
+		if *account != "" {
+			fmt.Fprintf(r.err, "cpami: no account %q in the list\n", *account)
+			return ExitNone
+		}
+		// Show why: every account the filter allows, with its status and reason.
+		why := snap.Select(false, filter)
+		if *asJSON {
+			r.emit(c, why)
+		}
+		fmt.Fprintf(r.err, "cpami: %v\n", err)
+		if !c.quiet {
+			for _, x := range why.Accounts {
+				fmt.Fprintf(r.err, "  %s\n", summary(x))
+			}
+		}
+		return ExitNone
+	}
+	return r.fail("%v", err)
+}
+
+// summary is the one line `next -lines` prints: the id, the status and what is
+// left, then the reason when the account cannot take work.
+func summary(a accounts.Account) string {
+	line := fmt.Sprintf("%s  %s  %s", a.ID, a.Status, left(a))
+	if a.Warning != "" {
+		line += "  (" + a.Warning + ")"
+	}
+	return line
+}
+
+// left says how much quota an account has, in the unit of its kind.
+func left(a accounts.Account) string {
+	switch q := a.Quota; q.Kind {
+	case accounts.QuotaWindow:
+		if q.Window != nil {
+			return fmt.Sprintf("%.0f%% used of the %s", q.Window.UsedPercentage, q.Window.Label)
+		}
+	case accounts.QuotaCredits:
+		if q.Credits != nil {
+			return fmt.Sprintf("%.2f %s left of %.2f", q.Credits.Remaining, q.Credits.Currency, q.Credits.Total)
+		}
+	case accounts.QuotaPlan:
+		if p := q.Plan; p != nil {
+			if p.RateHeadroom != nil {
+				return fmt.Sprintf("%s, %.0f%% rate headroom", p.Name, *p.RateHeadroom*100)
+			}
+			return p.Name
+		}
+	}
+	return "quota not reported"
+}
+
+func (r *runner) health(args []string) int {
+	fs, c := r.flags("health")
+	pos, code, done := r.parse(fs, args)
+	if done {
+		return code
+	}
+	if len(pos) > 0 {
+		return r.usageErr("health takes no arguments, got %q", pos[0])
+	}
+	reg, err := r.registry(c)
+	if err != nil {
+		return r.fail("%v", err)
+	}
+	cx, cancel := ctx()
+	defer cancel()
+	if err := reg.Health(cx); err != nil {
+		return r.fail("%v", err)
+	}
+	if !c.quiet {
+		fmt.Fprintln(r.out, "ok")
+	}
+	return ExitOK
+}

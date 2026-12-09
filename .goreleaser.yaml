@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+#
+# Release build for cpami: static binaries for linux, darwin and windows on
+# amd64 and arm64, archived, checksummed, with an SBOM, and a Homebrew formula.
+#
+#   goreleaser check                       validate this file
+#   goreleaser release --snapshot --clean  build everything locally; publishes nothing
+#
+# A real release runs from CI on a tag. It needs HOMEBREW_TAP_GITHUB_TOKEN (write
+# access to antimatter-studios/homebrew-tap) and `syft` on PATH for the SBOMs.
+# The repository for the GitHub release is read from the git remote.
+version: 2
+
+project_name: cpami
+
+builds:
+  - id: cpami
+    main: .
+    binary: cpami # goreleaser adds .exe on windows
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - "-s -w -X main.version={{ .Version }} -X main.commit={{ .Commit }} -X main.date={{ .Date }}"
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: cpami
+    ids: [cpami]
+    name_template: "cpami_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+# One SBOM per archive; goreleaser runs syft for this.
+sboms:
+  - id: archive
+    artifacts: archive
+
+homepage: https://github.com/antimatter-studios/cpami
+brews:
+  - name: cpami
+    ids: [cpami]
+    repository:
+      owner: antimatter-studios
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Formula
+    description: One list of agent accounts across the CLIProxyAPI gateway and the provider APIs, with typed quota and a deterministic pick
+    install: |
+      bin.install "cpami"
+    test: |
+      assert_match version.to_s, shell_output("#{bin}/cpami --version")

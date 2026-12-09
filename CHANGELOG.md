@@ -1,0 +1,62 @@
+# Changelog
+
+Every tagged revision has a section here, and `git-changelog` refuses a `v*` tag
+whose section is missing. The format is [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+## [0.1.0] — 2026-12-09
+
+The first public release: one list of every agent account, a typed quota, and a
+recommendation of which account to use now.
+
+### Added
+
+- **One account list.** Claude and Codex come from the gateway's auth files,
+  OpenRouter and OpenScale from the gateway's `api-call`, so one `accounts[]` holds
+  all four with no provider key in CPAMI. Each carries `id`, `provider`, `kind`,
+  `source`, `disabled`, `quota`, `usable`, `status`, `back_at`, `warning` and
+  `freshness`.
+- **A typed quota** — `window` (a resetting percentage), `credits` (a prepaid
+  balance with today, this week and this month), `plan` (covered usage, a per-minute
+  limit, lanes and a token mix), or `unknown` with a reason. `unknown` is never
+  usable, so an unreadable balance cannot be spent by accident.
+- **`status`**, one word the page paints: `ready`, `closed`, `waiting`,
+  `disabled`, `unreported`, `signed-out`.
+- **`next`** (and `pick`) — reads the accounts, filters, ranks by the quota left
+  and answers; `account` overrides the ranking by name. It records nothing.
+- **A CLI** — `serve`, `account list` (`-lines`, `-quiet`, `-usable`, `-type`,
+  `-provider`), `account quota`, `next`, `health`, `config path|list|get|set|unset`,
+  and `--version`.
+- **A config file** — `$XDG_CONFIG_HOME/cpami/config.json`, else
+  `~/.config/cpami/config.json` (`%USERPROFILE%\.config\cpami\config.json` on
+  Windows), with four keys: `dashboard`, `gateway`, `management_key` and `addr`.
+  Flag beats environment beats file beats default; writes are atomic, mode `0600`,
+  in a `0700` directory.
+- **An HTTP API** — `GET /healthz`, `GET /api/accounts`, `GET /api/accounts/{id}`,
+  `GET /api/pick`, `GET /api/next`, `GET /fragment`, plus the sign-in routes.
+- **A sign-in session.** `POST /login` verifies the management key against the
+  gateway once and sets an `HttpOnly` cookie holding its SHA-256, so the page can
+  write without ever holding the key. Reads from loopback need no key.
+- **Re-login for Claude and Codex.** When a credential deauthenticates, the page
+  shows `Signed out` and asks the gateway for a login URL, shows it, takes the
+  pasted code and posts it to `/v8/management/oauth/callback`. CPAMI keeps no
+  token.
+- **An OpenScale sign-in.** Live lane counts need a signed-in device, so the page
+  shows the device link and code, polls for approval, and keeps the token at
+  `openscale.json` beside the config file (`0600`). The plan is read through the
+  gateway with that token.
+- **A dashboard** — the headline answer, one panel per account with a dial and a
+  chart, pace against an even split, runway for a prepaid balance, lanes and token
+  mix for a plan. It refreshes by swapping two regions every 20 seconds instead
+  of reloading, so nothing flickers and focus is never lost.
+- **Releases** — six static targets (`linux`, `darwin`, `windows` × `amd64`,
+  `arm64`) with archives, `checksums.txt`, an SBOM per archive, and a Homebrew
+  formula in `antimatter-studios/homebrew-tap`.
+- **A container** — `FROM scratch` with the binary only, no CA bundle, no shell
+  and no user database. The Kubernetes manifest mounts the config from a Secret and
+  keeps the OpenScale token on an `emptyDir`.
+
+[Unreleased]: https://github.com/antimatter-studios/cpami/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/antimatter-studios/cpami/releases/tag/v0.1.0

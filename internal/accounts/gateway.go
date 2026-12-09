@@ -1,0 +1,254 @@
+package accounts
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// HTTPDoer is the small part of *http.Client the adapters need, so tests can
+// substitute a fixture without a server.
+type HTTPDoer interface {
+	Do(*http.Request) (*http.Response, error)
+}
+
+func (r *Registry) client() HTTPDoer {
+	if r.HTTP != nil {
+		return r.HTTP
+	}
+	return &http.Client{Timeout: 20 * time.Second}
+}
+
+// HTTPError is an upstream answer other than 200. Error never holds the request
+// or the key; Message is the upstream's own {"error": "..."} text, kept apart so
+// a caller can tell "credential not found" from any other 400.
+type HTTPError struct {
+	URL     string
+	Status  int
+	Message string
+}
+
+func (e *HTTPError) Error() string { return fmt.Sprintf("%s: HTTP %d", e.URL, e.Status) }
+
+func (r *Registry) getJSON(ctx context.Context, url, bearer string, v any) error {
+	return r.doJSON(ctx, http.MethodGet, url, bearer, nil, v)
+}
+
+// doJSON sends in (when not nil) as a JSON body and decodes a 200 answer into out.
+// Any other status is an *HTTPError.
+func (r *Registry) doJSON(ctx context.Context, method, url, bearer string, in, out any) error {
+	var body io.Reader
+	if in != nil {
+		b, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+bearer)
+	req.Header.Set("Accept", "application/json")
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := r.client().Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return &HTTPError{URL: url, Status: resp.StatusCode, Message: errorText(resp.Body)}
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// errorText reads the "error" field of a small JSON error body, or "".
+func errorText(body io.Reader) string {
+	var e struct {
+		Error string `json:"error"`
+	}
+	if err := json.NewDecoder(io.LimitReader(body, 4<<10)).Decode(&e); err != nil {
+		return ""
+	}
+	if len(e.Error) > 200 {
+		return e.Error[:200]
+	}
+	return e.Error
+}
+
+// gatewayAccounts reads the gateway's OAuth credentials. The gateway is the only
+// holder of those tokens now, so quota comes from the rate-limit signals it
+// records per credential.
+func (r *Registry) gatewayAccounts(ctx context.Context) ([]Account, error) {
+	if r.GatewayURL == "" || r.GatewayKey == "" {
+		return nil, nil
+	}
+	var body struct {
+		Files []struct {
+			Provider       string `json:"provider"`
+			Email          string `json:"email"`
+			Account        string `json:"account"`
+			AccountType    string `json:"account_type"`
+			Disabled       bool   `json:"disabled"`
+			Status         string `json:"status"`
+			NextRetryAfter string `json:"next_retry_after"`
+			Quota          struct {
+				ObservedAt string            `json:"observed_at"`
+				Signals    map[string]string `json:"signals"`
+			} `json:"quota"`
+		} `json:"files"`
+	}
+	err := r.getJSON(ctx, strings.TrimRight(r.GatewayURL, "/")+"/v0/management/auth-files", r.GatewayKey, &body)
+	if err != nil {
+		return []Account{{
+			ID: "gateway:error", Provider: "gateway", Kind: KindSubscription, Source: "gateway",
+			Quota: Quota{Kind: QuotaUnknown, Reason: err.Error()}, Warning: err.Error(),
+			lastError: err.Error(),
+		}}, nil
+	}
+	var out []Account
+	for _, f := range body.Files {
+		a := Account{
+			ID:          f.Provider + ":" + firstNonEmpty(f.Email, f.Account),
+			Provider:    f.Provider,
+			Kind:        KindSubscription,
+			Source:      "gateway",
+			Email:       f.Email,
+			AccountType: f.AccountType,
+			Disabled:    f.Disabled,
+			BackAt:      stamp(f.NextRetryAfter),
+			observedAt:  stamp(f.Quota.ObservedAt),
+			Quota:       Quota{Kind: QuotaUnknown, Reason: "gateway returned no quota signals"},
+		}
+		switch f.Provider {
+		case "claude":
+			util, uerr := strconv.ParseFloat(f.Quota.Signals["Anthropic-Ratelimit-Unified-7d-Utilization"], 64)
+			if uerr == nil {
+				used := util * 100
+				a.Quota = Quota{Kind: QuotaWindow, Window: &Window{
+					Name:                "seven_day",
+					Label:               "7-day window",
+					UsedPercentage:      used,
+					RemainingPercentage: maxf(0, 100-used),
+					ResetAt:             epoch(f.Quota.Signals["Anthropic-Ratelimit-Unified-7d-Reset"]),
+					Status:              f.Quota.Signals["Anthropic-Ratelimit-Unified-7d-Status"],
+					ObservedAt:          stamp(f.Quota.ObservedAt),
+				}}
+			}
+		case "codex":
+			used, uerr := strconv.ParseFloat(f.Quota.Signals["X-Codex-Primary-Used-Percent"], 64)
+			if uerr == nil {
+				minutes := f.Quota.Signals["X-Codex-Primary-Window-Minutes"]
+				a.Quota = Quota{Kind: QuotaWindow, Window: &Window{
+					Name:                "primary",
+					Label:               windowLabel(minutes),
+					UsedPercentage:      used,
+					RemainingPercentage: maxf(0, 100-used),
+					ResetAt:             epoch(f.Quota.Signals["X-Codex-Primary-Reset-At"]),
+					WindowMinutes:       minutes,
+					ObservedAt:          stamp(f.Quota.ObservedAt),
+				}}
+			}
+		}
+		// A credential the gateway has marked as not active, and that reports
+		// no quota at all, has lost its sign-in rather than spent its quota.
+		// One that still reports quota is explained by the quota instead.
+		a.signedOut = !f.Disabled && f.Status != "" && f.Status != "active" && a.Quota.Kind == QuotaUnknown
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// Health checks that the gateway answers and accepts the configured management
+// key. It is the same call the account list depends on, so "ok" means a list
+// would work.
+func (r *Registry) Health(ctx context.Context) error {
+	if r.GatewayKey == "" {
+		return errors.New("CPAMI_MANAGEMENT_KEY is not set")
+	}
+	return r.Verify(ctx, r.GatewayKey)
+}
+
+// Verify asks the gateway whether it accepts key: it reads the same auth-files
+// list the account list depends on. It is how a browser session is checked, and
+// the key itself is never stored or returned.
+func (r *Registry) Verify(ctx context.Context, key string) error {
+	if r.GatewayURL == "" {
+		return errors.New("gateway URL is not set")
+	}
+	if key == "" {
+		return errors.New("no key to verify")
+	}
+	var discard json.RawMessage
+	return r.getJSON(ctx, strings.TrimRight(r.GatewayURL, "/")+"/v0/management/auth-files", key, &discard)
+}
+
+// windowLabel turns a provider's internal window name into the words a person
+// reads: 10080 minutes is a 7-day window, not "primary".
+func windowLabel(minutes string) string {
+	switch minutes {
+	case "10080":
+		return "7-day window"
+	case "300":
+		return "5-hour window"
+	}
+	n, err := strconv.Atoi(minutes)
+	if err != nil || n <= 0 {
+		return "window"
+	}
+	if n%1440 == 0 {
+		return strconv.Itoa(n/1440) + "-day window"
+	}
+	if n%60 == 0 {
+		return strconv.Itoa(n/60) + "-hour window"
+	}
+	return strconv.Itoa(n) + "-minute window"
+}
+
+// stamp normalises a provider timestamp to UTC whole seconds with a trailing Z.
+// The rule is the same for back_at, observed_at, reset_at and since: a caller
+// must be able to parse every one of them with one parser.
+func stamp(s string) string {
+	if s == "" {
+		return ""
+	}
+	if t, err := time.Parse(time.RFC3339Nano, s); err == nil {
+		return t.UTC().Format("2006-01-02T15:04:05Z")
+	}
+	return s
+}
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+func maxf(a, b float64) float64 {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// epoch renders a unix-seconds string as RFC3339, or passes it through.
+func epoch(s string) string {
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n == 0 {
+		return s
+	}
+	return time.Unix(n, 0).UTC().Format(time.RFC3339)
+}
