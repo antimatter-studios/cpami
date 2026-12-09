@@ -77,7 +77,7 @@ There are exactly four keys:
 | `addr` | `CPAMI_ADDR` | the address `serve` listens on |
 
 `dashboard`, `gateway` and `addr` are not secrets. `management_key` is the only
-one: `config list` shows it as `"set"`. Five keys the file used to accept
+one: `config list` shows its first four characters and then stars. Five keys the file used to accept
 (`token`, `openrouter_key`, `openscale_key`, `openscale_lanes`, `claims_file`) are
 gone, and a file that still holds one stops the command like any other unknown
 key. The OpenScale lane fallback is read from the environment only
@@ -91,7 +91,8 @@ behaves as before.
 ```sh
 cpami config path                      # where the file is, whether or not it exists
 cpami config set gateway https://ai.homelab.antimatter-studios.com
-cpami config list                      # the management key shows as "set"
+cpami config get                       # every key, set or not, with the key masked (also: config set)
+cpami config list                      # what the file holds, as JSON; the key shows as abcd****
 cpami config list --reveal             # the only way to print it
 cpami config get gateway               # the raw value, one line; exit 1 and "unset: gateway" if unset
 cpami config unset gateway             # exit 0 even when it was not set

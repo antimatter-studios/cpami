@@ -48,7 +48,7 @@ commands:
                                                    records nothing; exit 3 if none is usable
                                                    (pick is an alias)
   health                                           ok, or the gateway error (exit 1)
-  config   path | list [--reveal] | get KEY | set KEY VALUE | unset KEY
+  config   path | list [--reveal] | get [KEY] | set [KEY VALUE] | unset KEY
                                                    the local config file; exit 2 on an unknown key
   version                                          print the version (also: cpami --version)
 
@@ -70,7 +70,8 @@ the one secret, so a machine needs a file only when it deviates or holds a key.
 config keys (exactly four): dashboard, gateway, management_key, addr. the
 environment names are CPAMI_DASHBOARD_URL, CPAMI_GATEWAY_URL, CPAMI_MANAGEMENT_KEY,
 CPAMI_ADDR. management_key has no default and is the only secret: config list
-shows it as "set". the same key is the bearer cpami serve asks of its callers.
+shows its first four characters and stars. config get or config set with no key
+prints every key, set or not. the same key is the bearer cpami serve asks of its callers.
 every provider is read through the gateway, so there is no provider key.
 CPAMI_OPENSCALE_LANES (environment only) is the lane count when the plan names
 none. CPAMI_OPENSCALE_SESSION (environment only) is the file that holds the

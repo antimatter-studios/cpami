@@ -117,11 +117,13 @@ New-Item -ItemType Directory -Force "$env:USERPROFILE\.config\cpami" | Out-Null
 notepad "$env:USERPROFILE\.config\cpami\config.json"
 ```
 
-Check what cpami sees. The key shows as `"set"` and is never printed unless you
-ask with `--reveal`:
+Check what cpami sees. `cpami config get` (or `cpami config set`) with no key
+lists every setting, set or not, and marks one the environment overrides. The key
+shows as its first four characters and then stars; only `config list --reveal`
+prints it whole:
 
 ```sh
-cpami config list
+cpami config get
 ```
 
 ### Using the environment (for servers, CI and containers)
