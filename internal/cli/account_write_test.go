@@ -257,7 +257,7 @@ func TestAccountWriteWithoutAKey(t *testing.T) {
 	h.env["CPAMI_MANAGEMENT_KEY"] = ""
 	h.env["CPAMI_CONFIG"] = t.TempDir() + "/none.json" // a missing file, so no key from there either
 	code, out, errb := h.run("account", "disable", cliAlice)
-	if code != ExitFail || out != "" || !strings.Contains(errb, "not configured") {
+	if code != ExitFail || out != "" || !strings.Contains(errb, "management-key is not set") {
 		t.Errorf("no key: exit %d, stdout %q, stderr %q", code, out, errb)
 	}
 	if got := h.srv.Requests(); len(got) != 0 {
@@ -288,17 +288,17 @@ func TestAccountWriteCommonFlags(t *testing.T) {
 
 	// -gateway wins over the environment; a dead gateway is a failure.
 	h.env["CPAMI_GATEWAY_URL"] = "http://127.0.0.1:1"
-	if code, out, _ := h.run("account", "disable", cliAlice, "--gateway", h.srv.URL); code != ExitOK || h.mustJSON(out)["id"] != cliAlice {
+	if code, out, _ := h.run("account", "disable", cliAlice, "--gateway-url", h.srv.URL); code != ExitOK || h.mustJSON(out)["id"] != cliAlice {
 		t.Errorf("--gateway did not win: exit %d\n%s", code, out)
 	}
 	if code, _, errb := h.run("account", "disable", cliAlice, "-g", "http://127.0.0.1:1"); code != ExitFail || !strings.Contains(errb, "unreachable") {
 		t.Errorf("dead gateway: exit %d, stderr %q", code, errb)
 	}
 
-	// --config: a file with no key in it, and the environment key unset, is not configured.
+	// --config: a file with no key in it, and the environment key unset, is refused by name.
 	h.env["CPAMI_MANAGEMENT_KEY"] = ""
 	cfg := t.TempDir() + "/c.json"
-	if code, _, errb := h.run("account", "disable", cliAlice, "--config", cfg, "-g", h.srv.URL); code != ExitFail || !strings.Contains(errb, "not configured") {
+	if code, _, errb := h.run("account", "disable", cliAlice, "--config", cfg, "-g", h.srv.URL); code != ExitFail || !strings.Contains(errb, "management-key is not set") {
 		t.Errorf("--config with no key: exit %d, stderr %q", code, errb)
 	}
 }
