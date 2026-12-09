@@ -104,3 +104,10 @@ column with tabular numerals, so a value never resizes its bar.
 The dials sweep and the bars fill once per browser tab when the page loads, not
 on every 20-second reload, and not at all under `prefers-reduced-motion`.
 Nothing changes on hover.
+
+## No page without a session
+
+There is no read exemption, not even over loopback. A request that is not signed
+in gets the sign-in card and nothing else: no page shell, no navigation, no
+account row, no dimmed panel. The signed-out dashboard does not exist, so no
+component that knows about an account can be on screen before the key is accepted.

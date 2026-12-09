@@ -218,17 +218,21 @@ func TestOpenScaleSessionWritesNeedTheKey(t *testing.T) {
 		t.Errorf("a refused POST asked OpenScale: %v", srv.APICalls())
 	}
 
-	// A read over loopback needs no key; the answer has no token.
+	// A read needs the key too, from anywhere: there is no loopback exemption.
 	req := httptest.NewRequest(http.MethodGet, sessionPath, nil)
 	req.RemoteAddr = "127.0.0.1:50000"
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK || decode(t, rec)["state"] != "signed-in" || strings.Contains(rec.Body.String(), accountstest.OpenScaleDeviceToken) {
-		t.Errorf("loopback GET: %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("loopback GET with no key: %d, want 401", rec.Code)
 	}
-	// A read from a pod does need it.
 	if rec := request(h, http.MethodGet, sessionPath, ""); rec.Code != http.StatusUnauthorized {
 		t.Errorf("GET with no key from a pod: %d, want 401", rec.Code)
+	}
+	// With the key the answer says signed in and never echoes the token.
+	if rec := request(h, http.MethodGet, sessionPath, bearerKey); rec.Code != http.StatusOK ||
+		decode(t, rec)["state"] != "signed-in" || strings.Contains(rec.Body.String(), accountstest.OpenScaleDeviceToken) {
+		t.Errorf("GET with the key: %d %s", rec.Code, rec.Body.String())
 	}
 	if rec := request(h, http.MethodGet, statusPath, ""); rec.Code != http.StatusUnauthorized {
 		t.Errorf("status with no key from a pod: %d, want 401", rec.Code)
