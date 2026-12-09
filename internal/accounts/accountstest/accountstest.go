@@ -57,6 +57,17 @@ type State struct {
 	GatewayStatus int // 0 means 200; applies to every /v0/management path
 	AuthFiles     []map[string]any
 
+	// GatewayBody, when set, is the whole JSON body of a GatewayStatus answer
+	// instead of {"error": "fixture failure"}, so a test can make the gateway echo a
+	// key in its error the way a real one can.
+	GatewayBody map[string]any
+
+	// Routes are extra GET answers under the management key, by path, for the reads
+	// CPAMI must never make ("/v0/management/config", "/v0/management/api-keys").
+	// A test plants secrets here, then asserts CPAMI never asked for them and never
+	// printed them. Requests lists every path asked.
+	Routes map[string]any
+
 	// OpenAICompat is the gateway's openai-compatibility list. OpenRouter and
 	// OpenScale are found here, not in AuthFiles.
 	OpenAICompat []map[string]any
@@ -310,6 +321,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	case isCredentialWrite(p, r.Method):
 		s.credentialWrite(w, r, st)
 		return
+	case r.Method == http.MethodGet && st.Routes[p] != nil:
+		key, status = ManagementKey, st.GatewayStatus
+		body = st.Routes[p]
 	default:
 		http.NotFound(w, r)
 		return
@@ -321,6 +335,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if status != 0 {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
+		if st.GatewayBody != nil {
+			_ = json.NewEncoder(w).Encode(st.GatewayBody)
+			return
+		}
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": failure})
 		return
 	}
@@ -619,4 +637,64 @@ func (s *Server) openScaleAnswer(req APIRequest, st State) (int, any) {
 		}
 	}
 	return http.StatusNotFound, map[string]any{"error": "not found"}
+}
+
+// Secrets is a set of fake secrets for Plant: one per place a real gateway answer
+// carries one. They are all made up.
+type Secrets struct {
+	ClientKey, UpstreamKey, Token, Access, Refresh, ConfigKey, SecretKey string
+}
+
+// All lists every secret in the set.
+func (s Secrets) All() []string {
+	return []string{s.ClientKey, s.UpstreamKey, s.Token, s.Access, s.Refresh, s.ConfigKey, s.SecretKey}
+}
+
+var (
+	// RealisticSecrets look like keys and tokens (an sk- prefix and so on).
+	RealisticSecrets = Secrets{
+		ClientKey: "sk-live-client-AAAAAAAAAAAAAAAA", UpstreamKey: "sk-live-upstream-BBBBBBBBBBBB",
+		Token: "tok-live-CCCCCCCCCCCC", Access: "acc-live-DDDDDDDDDDDD", Refresh: "ref-live-EEEEEEEEEEEE",
+		ConfigKey: "sk-live-config-FFFFFFFFFFFF", SecretKey: "mgmt-live-GGGGGGGGGGGG",
+	}
+	// FakeSecrets are short plain words. A test that runs a fixture with each set
+	// and compares CPAMI's output proves the output does not depend on a secret.
+	FakeSecrets = Secrets{
+		ClientKey: "fake-1", UpstreamKey: "fake-2", Token: "fake-3", Access: "fake-4", Refresh: "fake-5",
+		ConfigKey: "fake-6", SecretKey: "fake-7",
+	}
+)
+
+// Plant puts secrets into every gateway answer that carries one: tokens and a key
+// on each auth-files entry, the api-key of each openai-compatibility entry, the
+// client access keys, the whole config, and the key-usage map (keyed by the
+// upstream key). The routes CPAMI never reads are served under Routes. A test
+// then proves CPAMI's output holds none of them.
+func Plant(s *State, k Secrets) {
+	for _, f := range s.AuthFiles {
+		f["token"], f["access_token"], f["refresh_token"] = k.Token, k.Access, k.Refresh
+		f["api-key"] = k.UpstreamKey
+	}
+	for _, p := range s.OpenAICompat {
+		entries, _ := p["api-key-entries"].([]map[string]any)
+		out := make([]map[string]any, len(entries))
+		for i, e := range entries {
+			out[i] = map[string]any{"auth-index": e["auth-index"], "api-key": k.UpstreamKey}
+		}
+		p["api-key-entries"] = out
+	}
+	s.Routes = map[string]any{
+		"/v0/management/api-keys": []string{k.ClientKey},
+		"/v0/management/config": map[string]any{
+			"api-keys": []string{k.ClientKey},
+			"claude-api-key": []map[string]any{{
+				"api-key": k.ConfigKey, "base-url": "https://api.anthropic.com",
+				"models": []map[string]any{{"name": "claude-opus-5-5", "alias": "opus"}},
+			}},
+			"openai-compatibility": s.OpenAICompat,
+			"remote-management":    map[string]any{"allow-remote": true, "secret-key": k.SecretKey},
+			"oauth-model-alias":    map[string]any{"claude": []map[string]any{{"name": "claude-opus-5-5", "alias": "opus"}}},
+		},
+		"/v0/management/usage/api-keys": map[string]any{k.UpstreamKey: map[string]any{"requests": 3}},
+	}
 }

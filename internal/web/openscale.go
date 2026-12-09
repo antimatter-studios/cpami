@@ -29,20 +29,20 @@ func (w *Web) openScaleSession(rw http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, accounts.ErrLoginPending):
 			if info.URL == "" { // another start is still asking OpenScale for its code
-				writeJSON(rw, http.StatusConflict, map[string]string{"state": accounts.LoginPending, "error": err.Error()})
+				writeJSON(rw, http.StatusConflict, map[string]string{"state": accounts.LoginPending, "error": safeText(err)})
 				return
 			}
 			writeJSON(rw, http.StatusConflict, info) // the same link and code, so the page can show them again
 		case errors.Is(err, accounts.ErrNoSessionFile):
-			writeJSON(rw, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			writeJSON(rw, http.StatusInternalServerError, map[string]string{"error": safeText(err)})
 		case err != nil:
-			writeJSON(rw, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			writeJSON(rw, http.StatusBadGateway, map[string]string{"error": safeText(err)})
 		default:
 			writeJSON(rw, http.StatusOK, info)
 		}
 	case http.MethodDelete:
 		if err := w.signin.Forget(); err != nil {
-			writeJSON(rw, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			writeJSON(rw, http.StatusInternalServerError, map[string]string{"error": safeText(err)})
 			return
 		}
 		writeJSON(rw, http.StatusOK, accounts.LoginStatus{State: accounts.LoginNone})

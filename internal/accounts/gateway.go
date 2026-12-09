@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -28,14 +29,24 @@ func (r *Registry) client() HTTPDoer {
 
 // HTTPError is an upstream answer other than 200. Error never holds the request
 // or the key; Message is the upstream's own {"error": "..."} text, kept apart so
-// a caller can tell "credential not found" from any other 400.
+// a caller can tell "credential not found" from any other 400. Message is
+// already redacted (see errorText), so it is safe to print, log or return.
 type HTTPError struct {
 	URL     string
 	Status  int
 	Message string
 }
 
-func (e *HTTPError) Error() string { return fmt.Sprintf("%s: HTTP %d", e.URL, e.Status) }
+func (e *HTTPError) Error() string {
+	if e.Message == "" {
+		return fmt.Sprintf("%s: HTTP %d", e.URL, e.Status)
+	}
+	return fmt.Sprintf("%s: HTTP %d: %s", e.URL, e.Status, e.Message)
+}
+
+// errUnreadable is every decode failure of a 200 answer. encoding/json's own
+// message can quote part of the value it choked on, so none of it is kept.
+var errUnreadable = errString("the gateway answered with something CPAMI cannot read")
 
 func (r *Registry) getJSON(ctx context.Context, url, bearer string, v any) error {
 	return r.doJSON(ctx, http.MethodGet, url, bearer, nil, v)
@@ -67,23 +78,45 @@ func (r *Registry) doJSON(ctx context.Context, method, url, bearer string, in, o
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return &HTTPError{URL: url, Status: resp.StatusCode, Message: errorText(resp.Body)}
+		return &HTTPError{URL: url, Status: resp.StatusCode, Message: errorText(resp.Body, bearer)}
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return errUnreadable
+	}
+	return nil
 }
 
-// errorText reads the "error" field of a small JSON error body, or "".
-func errorText(body io.Reader) string {
-	var e struct {
-		Error string `json:"error"`
-	}
-	if err := json.NewDecoder(io.LimitReader(body, 4<<10)).Decode(&e); err != nil {
+// errorText reads the "error" field of a small JSON error body, or "". It is the
+// only way a gateway's words reach a Warning, an HTTPError or an HTTP answer, so
+// it redacts first and cuts second:
+//
+//   - every string held under a secret key name anywhere in the body (api-key,
+//     token, ... or any name ending in -key) is taken out of the text wherever the
+//     gateway repeated it, and so is each of secrets (the management key);
+//   - a "name: value" pair with a secret name, a bare Bearer token and an "sk-…"
+//     key are taken out too;
+//   - the rest is cut to 200 bytes.
+//
+// An "error" that is an object gives its "message" when that is a string, and
+// "" otherwise. A body that is not JSON, or is longer than 4 KiB, gives "".
+func errorText(body io.Reader, secrets ...string) string {
+	dec := json.NewDecoder(io.LimitReader(body, 4<<10))
+	dec.UseNumber()
+	var v map[string]any
+	if err := dec.Decode(&v); err != nil {
 		return ""
 	}
-	if len(e.Error) > 200 {
-		return e.Error[:200]
+	text, _ := v["error"].(string)
+	if obj, ok := v["error"].(map[string]any); ok {
+		text, _ = obj["message"].(string)
 	}
-	return e.Error
+	if text == "" {
+		return ""
+	}
+	values := append(SecretValues(v), secrets...)
+	// Longest first, so a secret that holds a shorter one is taken out whole.
+	sort.Slice(values, func(i, j int) bool { return len(values[i]) > len(values[j]) })
+	return cut(RedactText(text, values...), 200)
 }
 
 // gatewayAccounts reads the gateway's OAuth credentials. The gateway is the only
