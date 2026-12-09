@@ -6,6 +6,8 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.3] — 2026-12-09
+
 ### Changed
 
 - **`cpami config get` and `cpami config set` with no key show the whole config**:
