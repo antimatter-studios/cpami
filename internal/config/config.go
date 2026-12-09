@@ -298,8 +298,8 @@ func (f *File) Unset(name string) bool {
 	return was
 }
 
-// List returns every key that is set. Secrets show as "set" unless reveal is
-// true.
+// List returns every key that is set. Secrets are masked (see Mask) unless
+// reveal is true.
 func (f *File) List(reveal bool) map[string]string {
 	out := map[string]string{}
 	for _, k := range keys {
@@ -307,12 +307,49 @@ func (f *File) List(reveal bool) map[string]string {
 		switch {
 		case !ok:
 		case k.Secret && !reveal:
-			out[k.Name] = "set"
+			out[k.Name] = Mask(v)
 		default:
 			out[k.Name] = v
 		}
 	}
 	return out
+}
+
+// Setting is one key as Show reports it: its value (masked when secret), or
+// Set false when the file does not hold it.
+type Setting struct {
+	Key   Key
+	Value string
+	Set   bool
+}
+
+// Show returns every key the file can hold, in the fixed order, whether or not
+// it is set, so the whole of the config is visible at once. Secrets are masked.
+func (f *File) Show() []Setting {
+	out := make([]Setting, 0, len(keys))
+	for _, k := range keys {
+		v, ok := f.Get(k.Name)
+		if ok && k.Secret {
+			v = Mask(v)
+		}
+		out = append(out, Setting{Key: k, Value: v, Set: ok})
+	}
+	return out
+}
+
+// maskKeep is how many leading characters of a secret Mask leaves readable:
+// enough to tell two keys apart, far too few to use one.
+const maskKeep = 4
+
+// Mask hides a secret: its first four characters, then one * for each of the
+// rest. A secret too short to give away only a small part of (eight characters
+// or fewer) is all stars.
+func Mask(secret string) string {
+	r := []rune(secret)
+	if len(r) <= 2*maskKeep {
+		return strings.Repeat("*", len(r))
+	}
+	return string(r[:maskKeep]) + strings.Repeat("*", len(r)-maskKeep)
 }
 
 // Getenv layers the file under getenv: a CPAMI_* name the environment leaves

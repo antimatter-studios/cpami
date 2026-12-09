@@ -26,13 +26,20 @@ func (r *runner) configCmd(args []string) int {
 	fs := flag.NewFlagSet("cpami config "+sub, flag.ContinueOnError)
 	fs.SetOutput(r.err)
 	flagPath := fs.String("config", "", "config file (default $CPAMI_CONFIG, else the user's cpami/config.json)")
+	fs.StringVar(flagPath, "c", "", "short for --config") // the global help lists -c
 	var reveal bool
 	if sub == "list" {
-		fs.BoolVar(&reveal, "reveal", false, "show secret values instead of \"set\"")
+		fs.BoolVar(&reveal, "reveal", false, "show secret values whole instead of masked")
 	}
 	pos, code, done := r.parse(fs, args[1:])
 	if done {
 		return code
+	}
+
+	// get or set with no key: the config is a fixed set of keys, not a free-form
+	// list, so show every one of them, set or not, with the secret masked.
+	if (sub == "get" || sub == "set") && len(pos) == 0 {
+		return r.configShow(*flagPath)
 	}
 
 	want := map[string]int{"path": 0, "list": 0, "get": 1, "set": 2, "unset": 1}[sub]
@@ -93,6 +100,39 @@ func (r *runner) configCmd(args []string) int {
 			return r.fail("%v", err)
 		}
 	}
+	return ExitOK
+}
+
+// configShow prints the file's path and every key it can hold, one per line:
+// the value, or "(not set)", and the environment variable that overrides it. The
+// management key is masked; `config list --reveal` is still the only way to print it.
+func (r *runner) configShow(flagPath string) int {
+	path := config.ResolvePath(flagPath, r.getenv, r.goos)
+	if path == "" {
+		return r.fail("no config path: set CPAMI_CONFIG, XDG_CONFIG_HOME or HOME (USERPROFILE on Windows)")
+	}
+	f, err := config.Load(path)
+	if err != nil {
+		return r.fail("%v", err)
+	}
+	settings := f.Show()
+	width := 0
+	for _, s := range settings {
+		width = max(width, len(s.Key.Name))
+	}
+	fmt.Fprintf(r.out, "config file: %s\n\n", path)
+	for _, s := range settings {
+		value := s.Value
+		if !s.Set {
+			value = "(not set)"
+		}
+		note := ""
+		if r.getenv(s.Key.Env) != "" {
+			note = "  [" + s.Key.Env + " overrides this]"
+		}
+		fmt.Fprintf(r.out, "  %-*s  %s%s\n", width, s.Key.Name, value, note)
+	}
+	fmt.Fprintf(r.out, "\nset one:   cpami config set <key> <value>\nread one:  cpami config get <key>\n")
 	return ExitOK
 }
 

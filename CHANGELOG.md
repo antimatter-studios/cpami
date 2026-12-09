@@ -6,6 +6,22 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Changed
+
+- **`cpami config get` and `cpami config set` with no key show the whole config**:
+  the file's path, then every one of the four keys, set or not, with a note on any
+  the environment overrides. The config is a fixed set of keys, so this is the
+  list of what can be set.
+- **The management key is masked as its first four characters and stars**
+  everywhere it is shown, instead of the word `set`, so two machines' keys can be
+  told apart. A key of eight characters or fewer is all stars. `config list
+  --reveal` still prints it whole.
+
+### Fixed
+
+- **`cpami config … -c PATH` works.** The help lists `-c` as short for `--config`,
+  but the config subcommands only accepted the long form.
+
 ## [0.1.2] — 2026-12-09
 
 ### Changed

@@ -11,6 +11,7 @@ import (
 
 	"cpami/internal/accounts"
 	"cpami/internal/accounts/accountstest"
+	"cpami/internal/config"
 )
 
 const secretValue = "SECRET-DO-NOT-PRINT"
@@ -141,7 +142,7 @@ func TestConfigLifecycle(t *testing.T) {
 		t.Fatalf("list: exit %d, leaked? %s", code, out)
 	}
 	m := jsonMap(t, out)
-	if m["management_key"] != "set" || m["gateway"] != "https://gw.example" || m["dashboard"] != "https://cpami.example" ||
+	if m["management_key"] != config.Mask(secretValue) || m["gateway"] != "https://gw.example" || m["dashboard"] != "https://cpami.example" ||
 		m["addr"] != ":8099" || len(m) != 4 {
 		t.Errorf("list = %s", out)
 	}
@@ -255,7 +256,7 @@ func TestConfigBadValueAndUsage(t *testing.T) {
 		{"config"},
 		{"config", "frob"},
 		{"config", "set", "gateway", "-config", p},
-		{"config", "get", "-config", p},
+		{"config", "get", "extra", "-config", p, "more"},
 		{"config", "path", "extra"},
 		{"config", "list", "extra"},
 		{"config", "list", "-nope"},
@@ -404,5 +405,54 @@ func TestConfigFileAloneConfiguresTheGateway(t *testing.T) {
 	code, out, _ = runConfig(t, env, "account", "list", "-type", "claude", "-gateway", srv.GatewayURL())
 	if got := ids(jsonMap(t, out)); code != ExitOK || len(got) != 2 {
 		t.Errorf("-gateway must beat env and file: exit %d, %v", code, got)
+	}
+}
+
+// get or set with no key shows every key the file can hold, set or not, with the
+// secret masked to its first four characters.
+func TestConfigShowEveryKey(t *testing.T) {
+	p := cfgPath(t)
+	if code, _, errb := runConfig(t, nil, "config", "set", "management_key", secretValue, "-config", p); code != ExitOK {
+		t.Fatalf("set: exit %d: %s", code, errb)
+	}
+	if code, _, errb := runConfig(t, nil, "config", "set", "gateway", "https://gw.example", "-config", p); code != ExitOK {
+		t.Fatalf("set: exit %d: %s", code, errb)
+	}
+	env := map[string]string{"CPAMI_ADDR": ":9000"}
+	for _, sub := range []string{"get", "set"} {
+		code, out, errb := runConfig(t, env, "config", sub, "-config", p)
+		if code != ExitOK || errb != "" {
+			t.Fatalf("config %s: exit %d, stderr %q", sub, code, errb)
+		}
+		if strings.Contains(out, secretValue) {
+			t.Fatalf("config %s leaked the secret: %s", sub, out)
+		}
+		for _, want := range []string{
+			"config file: " + p,
+			"management_key  SECR" + strings.Repeat("*", len(secretValue)-4),
+			"gateway         https://gw.example",
+			"dashboard       (not set)",
+			"addr            (not set)  [CPAMI_ADDR overrides this]",
+		} {
+			if !strings.Contains(out, want) {
+				t.Errorf("config %s: missing %q in:\n%s", sub, want, out)
+			}
+		}
+	}
+	// A missing file is fine: every key is listed as not set.
+	code, out, _ := runConfig(t, nil, "config", "get", "-config", filepath.Join(t.TempDir(), "none.json"))
+	if code != ExitOK || strings.Count(out, "(not set)") != 4 {
+		t.Errorf("missing file: exit %d\n%s", code, out)
+	}
+}
+
+// The global help lists -c for --config; config's own subcommands take it too.
+func TestConfigShortConfigFlag(t *testing.T) {
+	p := cfgPath(t)
+	if code, _, errb := runConfig(t, nil, "config", "set", "addr", ":9", "-c", p); code != ExitOK {
+		t.Fatalf("set -c: exit %d: %s", code, errb)
+	}
+	if code, out, errb := runConfig(t, nil, "config", "get", "addr", "-c", p); code != ExitOK || strings.TrimSpace(out) != ":9" {
+		t.Errorf("get -c: exit %d, %q, %q", code, out, errb)
 	}
 }

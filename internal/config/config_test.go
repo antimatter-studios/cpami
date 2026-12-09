@@ -411,7 +411,7 @@ func TestListRedaction(t *testing.T) {
 		_ = f.Set(k, v)
 	}
 	want := map[string]string{
-		"gateway": "https://gw", "dashboard": "http://d", "addr": ":9", "management_key": "set",
+		"gateway": "https://gw", "dashboard": "http://d", "addr": ":9", "management_key": "********",
 	}
 	if got := f.List(false); !reflect.DeepEqual(got, want) {
 		t.Errorf("redacted list:\n got %v\nwant %v", got, want)
@@ -499,5 +499,19 @@ func TestLayeredInvalidFileFails(t *testing.T) {
 	write(t, p, "{nope")
 	if _, err := Layered("", env(map[string]string{"CPAMI_CONFIG": p}), "linux"); err == nil || !strings.Contains(err.Error(), p) {
 		t.Errorf("want an error naming %s, got %v", p, err)
+	}
+}
+
+func TestMask(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                 "",
+		"abc":              "***",
+		"12345678":         "********",
+		"123456789":        "1234*****",
+		"0123456789abcdef": "0123************",
+	} {
+		if got := Mask(in); got != want {
+			t.Errorf("Mask(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
