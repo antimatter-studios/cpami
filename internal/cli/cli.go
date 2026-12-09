@@ -42,6 +42,10 @@ commands:
   account list  [--usable] [--type NAME] [--provider NAME]
                                                    every account, as {as_of, accounts[]}
   account quota <id>                               one account; exit 1 if unknown
+  account disable <id> | enable <id>               stop or resume using it; prints the account
+  account refresh <id>                             refresh its token; prints {"status":"ok"}
+  account delete <id> --confirm <id>               remove its credential file; --confirm must be
+                                                   the id, exactly (exit 2 if not)
   next     [--type NAME] [--provider NAME] [--account ID] [--lines] [--json]
                                                    the account to use now: its id (--lines a
                                                    one-line summary, --json the account);
@@ -103,15 +107,23 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		return ExitOK
 	case "account":
 		if len(args) < 2 {
-			return r.usageErr("account needs a subcommand: list or quota")
+			return r.usageErr("account needs a subcommand: list, quota, disable, enable, refresh or delete")
 		}
 		switch args[1] {
 		case "list":
 			return r.accountList(args[2:])
 		case "quota":
 			return r.accountQuota(args[2:])
+		case "disable":
+			return r.accountDisable(args[2:], true)
+		case "enable":
+			return r.accountDisable(args[2:], false)
+		case "refresh":
+			return r.accountRefresh(args[2:])
+		case "delete":
+			return r.accountDelete(args[2:])
 		}
-		return r.usageErr("unknown account subcommand %q (want list or quota)", args[1])
+		return r.usageErr("unknown account subcommand %q (want list, quota, disable, enable, refresh or delete)", args[1])
 	case "next", "pick": // pick is the old name
 		return r.next(args[1:])
 	case "health":
