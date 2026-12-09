@@ -200,6 +200,21 @@ type Account struct {
 	// cooldownAt is the gateway's own "not before" for the credential. It is
 	// not part of the typed model; BackAt and Warning carry it.
 	cooldownAt string
+
+	// fileName and authIndex are the gateway's own handles on the credential
+	// file behind a subscription account, as its list gives them. They are not
+	// part of the typed model: a write resolves an id to them from a fresh read
+	// (see manage.go) and never takes one from a caller.
+	fileName  string
+	authIndex string
+}
+
+// Managed reports whether CPAMI can change the account: it is a credential file
+// the gateway named. An API-key account comes from the gateway config, which
+// CPAMI never writes, and the row that stands for an unreadable gateway has no
+// file. The page asks this instead of looking at a provider's name.
+func (a Account) Managed() bool {
+	return a.Kind == KindSubscription && a.fileName != ""
 }
 
 // Registry gathers every configured account. It holds no state between reads:

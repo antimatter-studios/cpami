@@ -61,6 +61,18 @@ type State struct {
 	// OpenScale are found here, not in AuthFiles.
 	OpenAICompat []map[string]any
 
+	// The three writes on a credential file: PATCH .../status, POST .../refresh and
+	// DELETE, each on a v8 and a v0 path (see isCredentialWrite). They change
+	// AuthFiles, so a re-read shows the effect, and each is recorded (see Writes).
+	//
+	// WriteStatus, when not 0, is the gateway's answer to every one of them, with
+	// {"error": WriteError}. NoV8 and NoV0 make that generation's paths a plain 404
+	// with no JSON body, which is what a gateway without the route answers.
+	WriteStatus int
+	WriteError  string
+	WriteBare   bool // the WriteStatus answer is plain text, with no JSON error
+	NoV8, NoV0  bool
+
 	// APICallStatus is the gateway's own answer to POST /api-call: 0 means 200.
 	// APICallError is the {"error": ...} text that goes with a non-200 status.
 	APICallStatus int
@@ -122,6 +134,16 @@ type APIRequest struct {
 	Data      string
 }
 
+// Write is one write on a credential file, exactly as the gateway received it:
+// the method, the path, the raw query and the body. A test asserts the whole
+// value, so a change in what CPAMI sends fails it.
+type Write struct {
+	Method string
+	Path   string
+	Query  string
+	Body   string
+}
+
 // Server is the fixture upstream.
 type Server struct {
 	*httptest.Server
@@ -132,7 +154,16 @@ type Server struct {
 	requests    []string
 	apiCalls    []string
 	apiRequests []APIRequest
+	writes      []Write
 	tokenPolls  int
+}
+
+// Writes lists every write on a credential file the gateway received, oldest
+// first, a refused one and a missing-route one included.
+func (s *Server) Writes() []Write {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]Write(nil), s.writes...)
 }
 
 // New starts the fixture and closes it when the test ends.
@@ -213,6 +244,7 @@ func Default() State {
 		},
 		AuthFiles: []map[string]any{
 			{
+				"name": "claude-alice@example.com.json", "auth_index": "1a2b3c4d5e6f7081",
 				"provider": "claude", "email": "alice@example.com", "account_type": "oauth",
 				"quota": map[string]any{
 					"observed_at": "2026-12-09T10:00:00.123456Z",
@@ -224,6 +256,7 @@ func Default() State {
 				},
 			},
 			{
+				"name": "codex-bob@example.com.json", "auth_index": "2b3c4d5e6f708192",
 				"provider": "codex", "email": "bob@example.com", "account_type": "oauth",
 				"quota": map[string]any{
 					"observed_at": "2026-12-09T10:01:00Z",
@@ -236,6 +269,7 @@ func Default() State {
 				},
 			},
 			{
+				"name": "claude-carol@example.com.json", "auth_index": "3c4d5e6f708192a3",
 				"provider": "claude", "email": "carol@example.com", "account_type": "oauth",
 				"disabled": true, "next_retry_after": "2026-12-10T08:00:00+01:00",
 			},
@@ -273,6 +307,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		if st.APICallError != "" {
 			failure = st.APICallError
 		}
+	case isCredentialWrite(p, r.Method):
+		s.credentialWrite(w, r, st)
+		return
 	default:
 		http.NotFound(w, r)
 		return
@@ -298,6 +335,109 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// isCredentialWrite reports whether method on p is one of the three writes on a
+// credential file, on either generation of the gateway.
+func isCredentialWrite(p, method string) bool {
+	switch p {
+	case "/v8/management/credentials/status", "/v0/management/auth-files/status":
+		return method == http.MethodPatch
+	case "/v8/management/credentials/refresh", "/v0/management/auth-files/refresh":
+		return method == http.MethodPost
+	case "/v8/management/credentials", "/v0/management/auth-files":
+		return method == http.MethodDelete
+	}
+	return false
+}
+
+// credentialWrite is the gateway's answer to one of those writes. It records the
+// call, then changes the file list the way the gateway would: disable and enable
+// set "disabled", delete removes the file, refresh changes nothing CPAMI reads.
+// A file name the list does not hold is a 404 with an error, which is the
+// gateway's own answer and not a missing route.
+func (s *Server) credentialWrite(w http.ResponseWriter, r *http.Request, st State) {
+	raw, _ := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+	if strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ") != ManagementKey {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+	s.mu.Lock()
+	s.writes = append(s.writes, Write{Method: r.Method, Path: r.URL.Path, Query: r.URL.RawQuery, Body: string(raw)})
+	s.mu.Unlock()
+
+	reply := func(status int, msg string) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
+	}
+	if (st.NoV8 && strings.HasPrefix(r.URL.Path, "/v8/")) || (st.NoV0 && strings.HasPrefix(r.URL.Path, "/v0/")) {
+		http.NotFound(w, r) // text/plain, no JSON error: a route the gateway does not have
+		return
+	}
+	if st.WriteStatus != 0 {
+		if st.WriteBare {
+			http.Error(w, "upstream trouble", st.WriteStatus)
+			return
+		}
+		reply(st.WriteStatus, firstNonEmpty(st.WriteError, "fixture failure"))
+		return
+	}
+
+	var in struct {
+		Name     string `json:"name"`
+		Disabled *bool  `json:"disabled"`
+	}
+	in.Name = r.URL.Query().Get("name")
+	if r.Method != http.MethodDelete && json.Unmarshal(raw, &in) != nil {
+		reply(http.StatusBadRequest, "invalid body")
+		return
+	}
+	if r.Method == http.MethodPatch && in.Disabled == nil {
+		reply(http.StatusBadRequest, "disabled is required")
+		return
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Copy on write: a reader holds the old slice and its maps without the lock.
+	files := make([]map[string]any, 0, len(s.state.AuthFiles))
+	found := false
+	for _, f := range s.state.AuthFiles {
+		if f["name"] != in.Name || in.Name == "" {
+			files = append(files, f)
+			continue
+		}
+		found = true
+		switch r.Method {
+		case http.MethodDelete:
+			continue
+		case http.MethodPatch:
+			g := make(map[string]any, len(f)+1)
+			for k, v := range f {
+				g[k] = v
+			}
+			g["disabled"] = *in.Disabled
+			f = g
+		}
+		files = append(files, f)
+	}
+	if !found {
+		reply(http.StatusNotFound, "credential not found")
+		return
+	}
+	s.state.AuthFiles = files
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+}
+
+func firstNonEmpty(v ...string) string {
+	for _, s := range v {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 func firstNonZero(a, b int) int {

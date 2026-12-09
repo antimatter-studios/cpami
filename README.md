@@ -110,10 +110,13 @@ the file with an editor or use the environment.
 | Method | Path | Returns |
 |---|---|---|
 | GET | `/` | the dashboard: the answer, when a blocked account returns, and one compact row per account |
-| GET | `/accounts` | the accounts section: one panel per account, with its dial, chart and actions |
+| GET | `/accounts` | the accounts table, with a Manage column (disable or enable, refresh, delete) and an "Add an account" form; see [Writes](#writes) |
 | GET | `/fragment?page=dashboard\|accounts` | that page's regions, `Cache-Control: no-store`; the page swaps it in every 20 seconds |
 | GET | `/api/accounts` | `{as_of, accounts[]}` |
 | GET | `/api/accounts/{id}` | one account |
+| PATCH | `/api/accounts/{id}` | `{"disabled": true\|false}`: disable or enable a credential file; returns the account as the gateway now lists it |
+| POST | `/api/accounts/{id}/refresh` | ask the gateway to refresh the credential's token; returns the account |
+| DELETE | `/api/accounts/{id}?confirm={id}` | delete the credential file; `400` unless `confirm` is the id exactly; `{"id","deleted":true}` |
 | GET | `/api/pulse` | `{as_of, buckets[{time,success,failed}], success, failed, requests}`: the last 12 of the gateway's 10-minute buckets summed over every credential, `Cache-Control: no-store`. One read of `auth-files`; `502` with the same shape and an `error` when the gateway cannot be read. The dashboard polls it every 5 seconds |
 | GET | `/api/pick?type=claude` | the account to use now, as an account object; `409 {"error":"no usable account"}` when none |
 | GET | `/api/next` | the same as `/api/pick` |
@@ -322,25 +325,46 @@ When nothing is usable `cpami next` exits `3` with nothing on stdout, so
 each account the filter allows and why it cannot take work (`--json` also prints
 those accounts on stdout). Over HTTP it is `409 {"error":"no usable account"}`.
 
-## Writes: designed, not built
+## Writes
 
-CPAMI is read-only against the gateway today, and nothing here writes. The writes
-that may come (enable or disable a credential, change CPAMI's config, top up a
-balance) are decided in advance so that adding one does not reopen the security
-model:
+CPAMI reads the gateway, and it writes to a credential only when asked. What it
+writes:
 
-- They use the same management key as every read. There is no second credential
-  and no separate admin token.
-- Each is method-restricted: a write answers only to its own method (`POST`,
-  `PUT` or `DELETE`), never to `GET`, and `405` for any other.
-- They sit behind the same gate as the reads. There is no unauthenticated write
-  path; the loopback exemption covers reads only, and `/healthz` never changes
-  anything.
+- **Enable or disable a credential file**, **refresh** its token, and **delete**
+  it: the three routes above, on the Accounts page and over HTTP.
+- **A sign-in**: a Claude or Codex login, from a signed-out account or from "Add
+  an account", and an OpenScale device approval.
 
-None of these are general-purpose writes. The only ones CPAMI has are the two
-sign-in flows (a Claude/Codex re-login and an OpenScale device approval), and
-neither stores a provider token: the gateway exchanges the code and keeps the
-credential, and CPAMI keeps only its own OpenScale device token.
+What it never writes: the gateway's config, a provider key, or a token. An
+OpenRouter or OpenScale account comes from the gateway's config, not from a
+credential file, so all three account routes answer `501` for it. The gateway
+exchanges a sign-in code and keeps the credential; CPAMI keeps only its own
+OpenScale device token.
+
+Each of the three routes:
+
+- Resolves the id from a fresh read of the gateway's credential list. The id holds
+  a colon and an address, so the path segment is decoded and then only compared
+  with that list; the file name sent to the gateway is the list's own, never part of
+  the request. An id that names no file is `404`.
+- Makes one gateway call, `PATCH /v8/management/credentials/status`,
+  `POST /v8/management/credentials/refresh` or
+  `DELETE /v8/management/credentials?name=`. A gateway without the v8 route (`404`
+  with no error body) is asked the v0 one, `/v0/management/auth-files/status`,
+  `/refresh` or `?name=`, once. A `404` that carries an error is the gateway's
+  answer and is not retried.
+- Reads the account again and returns it, so a caller needs no second request. A
+  delete returns `{"id","deleted":true}`.
+- Answers `405` with `Allow` for any other method, `501` for an API-key account,
+  and `502` with the gateway's short message when the gateway refuses or cannot be
+  asked (a refused key says so in words). The management key is never in an answer.
+- Needs the management key or a session, even over loopback. A request a browser
+  marks as cross-site (`Sec-Fetch-Site`, or an `Origin` that is not the page's own)
+  is `403`, and `PATCH` needs a JSON body of exactly `{"disabled": true|false}`.
+
+They follow the same rules as every write CPAMI may add: the one management key,
+method-restricted routes, and no unauthenticated path; the loopback exemption
+covers reads only, and `/healthz` never changes anything.
 
 ## Deploy
 
@@ -367,7 +391,8 @@ file, with no CA bundle, no shell and no user database. The image runs
   `allowPrivilegeEscalation: false`, `readOnlyRootFilesystem: true` and
   `capabilities: {drop: ["ALL"]}`.
 
-It is read-only against the gateway; nothing in it writes config.
+It never writes the gateway's config, and changes a credential only when asked
+(see [Writes](#writes)).
 
 ```sh
 docker build -f deploy/Dockerfile -t registry.example/cpami:dev .

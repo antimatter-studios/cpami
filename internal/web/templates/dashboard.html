@@ -36,6 +36,7 @@
         <th scope="col" class="c-fig">Quota</th>
         <th scope="col" class="c-pace">Spending</th>
         <th scope="col" class="c-back">Back at</th>
+        <th scope="col" class="c-manage">Manage</th>
       </tr>
     </thead>
     <tbody>
@@ -75,6 +76,26 @@
         {{else if .BackAt}}<span class="when">{{.BackAt}}</span>
         {{else}}<span class="quiet">Not reported</span>{{end}}
         {{if ne .Status "ready"}}{{with .Warning}}<p class="warn">{{.}}</p>{{end}}{{end}}
+        </td>
+        <td class="c-manage">
+        {{if .Managed}}
+          <div class="manage" data-id="{{.ID}}">
+            <div class="normal">
+              <button type="button" class="ctl" data-do="{{if .Disabled}}enable{{else}}disable{{end}}">{{if .Disabled}}Enable{{else}}Disable{{end}}</button>
+              <button type="button" class="ctl" data-do="refresh">Refresh</button>
+              <button type="button" class="ctl danger" data-do="delete">Delete</button>
+            </div>
+            <div class="ask" hidden>
+              <p>Delete <b>{{.ID}}</b>? The gateway removes its credential file. This cannot be undone.</p>
+              <div class="btns">
+                <button type="button" class="ctl danger solid" data-do="delete-yes">Delete this account</button>
+                <button type="button" class="ctl" data-do="delete-no">Keep it</button>
+              </div>
+            </div>
+            <p class="msg" role="status" aria-live="polite"></p>
+          </div>
+        {{else if eq .Kind "api-key"}}<span class="sub">Comes from the gateway config; CPAMI never changes it.</span>
+        {{else}}<span class="sub">The gateway lists no credential file for it.</span>{{end}}
         </td>
       </tr>
     {{end}}

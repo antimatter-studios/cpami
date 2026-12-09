@@ -93,8 +93,25 @@ func (r *Registry) gatewayAccounts(ctx context.Context) ([]Account, error) {
 	if r.GatewayURL == "" || r.GatewayKey == "" {
 		return nil, nil
 	}
+	out, err := r.gatewayList(ctx)
+	if err != nil {
+		return []Account{{
+			ID: "gateway:error", Provider: "gateway", Kind: KindSubscription, Source: "gateway",
+			Quota: Quota{Kind: QuotaUnknown, Reason: err.Error()}, Warning: err.Error(),
+			lastError: err.Error(),
+		}}, nil
+	}
+	return out, nil
+}
+
+// gatewayList is one read of the gateway's auth-files, as accounts that are not
+// derived yet. A failure is returned, not turned into a row, so a write can tell
+// "the gateway could not be read" from "no such account".
+func (r *Registry) gatewayList(ctx context.Context) ([]Account, error) {
 	var body struct {
 		Files []struct {
+			Name           string `json:"name"`
+			AuthIndex      string `json:"auth_index"`
 			Provider       string `json:"provider"`
 			Email          string `json:"email"`
 			Account        string `json:"account"`
@@ -117,11 +134,7 @@ func (r *Registry) gatewayAccounts(ctx context.Context) ([]Account, error) {
 	}
 	err := r.getJSON(ctx, strings.TrimRight(r.GatewayURL, "/")+"/v0/management/auth-files", r.GatewayKey, &body)
 	if err != nil {
-		return []Account{{
-			ID: "gateway:error", Provider: "gateway", Kind: KindSubscription, Source: "gateway",
-			Quota: Quota{Kind: QuotaUnknown, Reason: err.Error()}, Warning: err.Error(),
-			lastError: err.Error(),
-		}}, nil
+		return nil, err
 	}
 	var out []Account
 	for _, f := range body.Files {
@@ -136,6 +149,8 @@ func (r *Registry) gatewayAccounts(ctx context.Context) ([]Account, error) {
 			BackAt:      stamp(f.NextRetryAfter),
 			cooldownAt:  credentialCooldown(f.Cooldowns),
 			observedAt:  stamp(f.Quota.ObservedAt),
+			fileName:    f.Name,
+			authIndex:   f.AuthIndex,
 			Quota:       Quota{Kind: QuotaUnknown, Reason: "gateway returned no quota signals"},
 		}
 		// The gateway records the provider's own "usage limit reached"
