@@ -4,6 +4,7 @@ tmp_dir = "/tmp/cpami-air"
 [build]
   cmd = "go build -trimpath -o /tmp/cpami-air/cpami ."
   bin = "/tmp/cpami-air/cpami"
+  args_bin = ["serve"]
   include_ext = ["go", "html", "mod"]
   exclude_dir = ["deploy", ".git", "tmp"]
   delay = 800

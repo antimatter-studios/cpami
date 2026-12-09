@@ -38,4 +38,4 @@ if command -v air >/dev/null 2>&1; then
   exec air -c .air.toml
 fi
 go build -trimpath -o /tmp/cpami .
-exec /tmp/cpami
+exec /tmp/cpami serve
