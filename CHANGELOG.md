@@ -6,6 +6,8 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.4] — 2026-12-09
+
 ### Changed
 
 - **No default gateway.** cpami is public, so a built-in gateway address published
