@@ -1,0 +1,7 @@
+# Declarations github-guard reads. This file is data, never executed; the
+# privileged half of the policy is read from the default branch on the server.
+#
+# The CI job in `.github/workflows/ci.yml` is the one aggregate check, so a
+# matrix job that is renamed or split cannot strand a merge.
+[checks]
+	required = CI

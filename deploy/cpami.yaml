@@ -1,0 +1,123 @@
+# CPAMI sits beside the gateway. It reads it, and the only thing it writes is a
+# sign-in: a re-login for Claude or Codex, or an OpenScale device approval.
+#
+# There is one secret: the gateway's management key. It is also the bearer CPAMI
+# asks of its own callers, so there is no CPAMI token. Every request except
+# /healthz and /login must carry it; CPAMI checks it against the gateway once and
+# keeps only a hash of it in memory, and a browser that has logged in carries a
+# cookie holding that hash instead of the key. /healthz stays open for the probes.
+#
+# The key lives in the config file, mounted from a Secret at
+# /etc/cpami/config.json (four keys at most; see the README):
+#
+#   {"gateway": "http://cliproxyapi.ai-gateway.svc.cluster.local:8317",
+#    "management_key": "<64-hex>"}
+#
+#   kubectl -n ai-gateway create secret generic cpami-config \
+#     --from-file=config.json=<path to that file>
+#
+# The image is `FROM scratch` with the binary only, so it has no CA bundle at
+# all. That is why `gateway` must be the in-cluster plain-HTTP Service and not the
+# https:// ingress name: CPAMI makes exactly one outbound call, to the gateway.
+# If you ever point it at an HTTPS gateway, add a CA bundle from a ConfigMap and
+# set SSL_CERT_FILE; nothing else needs one.
+#
+# OpenRouter and OpenScale are read through the gateway (its api-call), so CPAMI
+# holds no provider key. It exposes one account list and one recommendation
+# (GET /api/pick, also /api/next) and records nothing. The gateway stays the only
+# holder of the upstream tokens; CPAMI only reads the quotas they produce.
+#
+# The OpenScale device token is the one credential CPAMI keeps, because live lane
+# counts need a signed-in device. It lives at CPAMI_OPENSCALE_SESSION on the
+# writable emptyDir below, and signing in again is one click if it is lost.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cpami
+  namespace: ai-gateway
+  labels:
+    app: cpami
+spec:
+  # One replica: the login session and the verified key hash are per process, so
+  # a browser would have to log in once per replica. Nothing else needs it.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cpami
+  template:
+    metadata:
+      labels:
+        app: cpami
+    spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cpami
+          image: registry.example/cpami:dev
+          args: ["-addr", ":8099"]
+          ports:
+            - name: http
+              containerPort: 8099
+          env:
+            # gateway and management_key come from the config file.
+            - name: CPAMI_CONFIG
+              value: /etc/cpami/config.json
+            # The OpenScale device token, on the one writable volume. An emptyDir
+            # is lost with the pod, which costs one approval; use a PVC to keep it.
+            - name: CPAMI_OPENSCALE_SESSION
+              value: /state/openscale.json
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          # A scratch image has no /etc/passwd, so there is no non-root user to name:
+          # the binary runs as root, with no capability and no way to gain one, and
+          # a filesystem it cannot write: it keeps no state.
+          securityContext:
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/cpami/config.json
+              subPath: config.json
+              readOnly: true
+            - name: state
+              mountPath: /state
+      volumes:
+        - name: config
+          secret:
+            secretName: cpami-config
+            defaultMode: 0400
+        - name: state
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cpami
+  namespace: ai-gateway
+  labels:
+    app: cpami
+spec:
+  selector:
+    app: cpami
+  ports:
+    - name: http
+      port: 8099
+      targetPort: http

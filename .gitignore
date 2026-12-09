@@ -1,0 +1,22 @@
+# Built binaries
+/cpami
+/cpami.exe
+/cpami-linux
+/cpami-darwin
+/dist/
+
+# Air's build directory
+/tmp/
+
+# Local secrets and machine config
+.env
+.env.*
+!.env.example
+
+# Editor and OS noise
+.DS_Store
+*.swp
+*~
+
+# Screenshots show real account identities, so they stay local.
+/docs/history/*.png

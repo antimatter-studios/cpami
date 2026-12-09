@@ -1,0 +1,109 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+
+	"cpami/internal/config"
+)
+
+// configCmd is `cpami config path|list|get|set|unset`: the local config file,
+// not the effective settings. get and list show what the file holds, so a value
+// the environment overrides still reads as the file has it.
+func (r *runner) configCmd(args []string) int {
+	if len(args) == 0 {
+		return r.usageErr("config needs a subcommand: path, list, get, set or unset")
+	}
+	sub := args[0]
+	switch sub {
+	case "path", "list", "get", "set", "unset":
+	default:
+		return r.usageErr("unknown config subcommand %q (want path, list, get, set or unset)", sub)
+	}
+
+	fs := flag.NewFlagSet("cpami config "+sub, flag.ContinueOnError)
+	fs.SetOutput(r.err)
+	flagPath := fs.String("config", "", "config file (default $CPAMI_CONFIG, else the user's cpami/config.json)")
+	var reveal bool
+	if sub == "list" {
+		fs.BoolVar(&reveal, "reveal", false, "show secret values instead of \"set\"")
+	}
+	pos, code, done := r.parse(fs, args[1:])
+	if done {
+		return code
+	}
+
+	want := map[string]int{"path": 0, "list": 0, "get": 1, "set": 2, "unset": 1}[sub]
+	if len(pos) != want {
+		return r.usageErr("config %s takes %d argument(s), got %d", sub, want, len(pos))
+	}
+	// Check the key (and the value) before touching the file, so a typo is a
+	// usage error even when the file is also broken.
+	if sub == "set" {
+		if err := config.Validate(pos[0], pos[1]); err != nil {
+			return r.configArgErr(err)
+		}
+	} else if sub == "get" || sub == "unset" {
+		if _, ok := config.Lookup(pos[0]); !ok {
+			return r.configArgErr(&config.UnknownKeyError{Name: pos[0]})
+		}
+	}
+
+	path := config.ResolvePath(*flagPath, r.getenv, r.goos)
+	if path == "" {
+		return r.fail("no config path: set CPAMI_CONFIG, XDG_CONFIG_HOME or HOME (USERPROFILE on Windows)")
+	}
+	if sub == "path" {
+		fmt.Fprintln(r.out, path) // whether or not the file exists
+		return ExitOK
+	}
+
+	f, err := config.Load(path)
+	if err != nil {
+		return r.fail("%v", err)
+	}
+	switch sub {
+	case "list":
+		enc := json.NewEncoder(r.out)
+		enc.SetIndent("", " ")
+		if err := enc.Encode(f.List(reveal)); err != nil {
+			return r.fail("%v", err)
+		}
+	case "get":
+		v, ok := f.Get(pos[0])
+		if !ok {
+			fmt.Fprintf(r.err, "unset: %s\n", pos[0])
+			return ExitFail
+		}
+		fmt.Fprintln(r.out, v)
+	case "set":
+		if err := f.Set(pos[0], pos[1]); err != nil {
+			return r.configArgErr(err)
+		}
+		if err := f.Save(); err != nil {
+			return r.fail("%v", err)
+		}
+	case "unset":
+		if !f.Unset(pos[0]) {
+			return ExitOK // already absent: nothing to write
+		}
+		if err := f.Save(); err != nil {
+			return r.fail("%v", err)
+		}
+	}
+	return ExitOK
+}
+
+// configArgErr reports a key or value the config does not accept: a usage error
+// that names the key, never the value, without the full usage text.
+func (r *runner) configArgErr(err error) int {
+	var uk *config.UnknownKeyError
+	var ve *config.ValueError
+	if errors.As(err, &uk) || errors.As(err, &ve) {
+		fmt.Fprintf(r.err, "cpami: %v\n", err)
+		return ExitUsage
+	}
+	return r.fail("%v", err)
+}
