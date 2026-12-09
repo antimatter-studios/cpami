@@ -27,7 +27,7 @@ func stamp(t *testing.T, v, c, d string) {
 
 func TestVersionOutput(t *testing.T) {
 	stamp(t, "1.2.3", "abc1234", "2026-12-09T10:00:00Z")
-	const want = "cpami 1.2.3 (abc1234, 2026-12-09T10:00:00Z)\n"
+	const want = "cpami 1.2.3 (commit abc1234, built 2026-12-09T10:00:00Z)\n"
 	for _, args := range [][]string{{"--version"}, {"version"}, {"serve", "--version"}} {
 		if code, out, errb := runMain(args...); code != 0 || out != want || errb != "" {
 			t.Errorf("cpami %v: exit %d, stdout %q, stderr %q; want exit 0 and %q", args, code, out, errb, want)
@@ -36,7 +36,7 @@ func TestVersionOutput(t *testing.T) {
 }
 
 func TestVersionDefaultsWithoutLdflags(t *testing.T) {
-	if _, out, _ := runMain("--version"); out != "cpami dev (none, unknown)\n" {
+	if _, out, _ := runMain("--version"); out != "cpami dev (commit none, built unknown)\n" {
 		t.Errorf("an unstamped build must say so: %q", out)
 	}
 }
@@ -123,7 +123,7 @@ func TestBuildStampsVersion(t *testing.T) {
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
 	}
-	const want = "cpami 9.9.9-test (deadbee, 2026-12-09T00:00:00Z)\n"
+	const want = "cpami 9.9.9-test (commit deadbee, built 2026-12-09T00:00:00Z)\n"
 	for _, arg := range []string{"--version", "version"} {
 		out, err := exec.Command(exe, arg).Output()
 		if err != nil || string(out) != want {

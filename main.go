@@ -2,7 +2,7 @@
 // quota, and a stateless recommendation of which account to use, all read
 // through the gateway.
 //
-//	cpami [serve] [-addr :8099] [-gateway URL]   run the dashboard and HTTP API
+//	cpami [serve] [--addr :8099] [--gateway URL]   run the dashboard and HTTP API
 //	cpami account list|quota, next, health   the same, as a CLI
 //	cpami config path|list|get|set|unset   the local config file
 //	cpami --version                        print the version
@@ -44,7 +44,9 @@ var (
 	date    = "unknown"
 )
 
-func versionLine() string { return fmt.Sprintf("cpami %s (%s, %s)", version, commit, date) }
+func versionLine() string {
+	return fmt.Sprintf("cpami %s (commit %s, built %s)", version, commit, date)
+}
 
 func env(getenv func(string) string, key, fallback string) string {
 	if v := getenv(key); v != "" {
@@ -88,12 +90,17 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
 	fs := flag.NewFlagSet("cpami serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	fs.Usage = func() { fmt.Fprint(stderr, cli.Usage) }
 	addr := fs.String("addr", "", "listen address (default $CPAMI_ADDR, then the config file's addr, else :8099)")
+	fs.StringVar(addr, "a", "", "the same as --addr")
 	gateway := fs.String("gateway", "", "gateway URL (default $CPAMI_GATEWAY_URL)")
+	fs.StringVar(gateway, "g", "", "the same as --gateway")
 	configPath := fs.String("config", "", "config file (default $CPAMI_CONFIG, else the user's cpami/config.json)")
+	fs.StringVar(configPath, "c", "", "the same as --config")
 	// One flag: the flag package takes -version and --version alike. Only
-	// --version is documented.
+	// --version is documented, and -V is the short form.
 	showVersion := fs.Bool("version", false, "print the version and exit (cpami --version)")
+	fs.BoolVar(showVersion, "V", false, "the same as --version")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return cli.ExitOK

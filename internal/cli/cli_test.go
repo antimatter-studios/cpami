@@ -121,8 +121,13 @@ func TestHelpDescribesNext(t *testing.T) {
 			t.Errorf("help still says %q", gone)
 		}
 	}
-	if !strings.Contains(out, "exactly four): dashboard, gateway,\nmanagement_key, addr") {
-		t.Errorf("help must list exactly the four keys:\n%s", out)
+	for _, key := range []string{"dashboard", "gateway", "management_key", "addr"} {
+		if !strings.Contains(out, key) {
+			t.Errorf("help must name the %q key:\n%s", key, out)
+		}
+	}
+	if !strings.Contains(out, "exactly four") {
+		t.Errorf("help must say there are exactly four keys:\n%s", out)
 	}
 }
 

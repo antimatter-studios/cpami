@@ -32,7 +32,7 @@ export CPAMI_MANAGEMENT_KEY=...      # gateway /v0/management secret (64 hex, ba
 export CPAMI_OPENSCALE_LANES=2       # optional, environment only; lanes when the plan does not say, default 2
 export CPAMI_OPENSCALE_SESSION=...   # optional, environment only; where the OpenScale sign-in is kept (default openscale.json beside the config file)
 
-go run . -addr :8099
+go run . --addr :8099
 ```
 
 There is no provider key and no CPAMI token. OpenRouter and OpenScale are read
@@ -48,7 +48,7 @@ prints the same. A build without release flags says `cpami dev (none, unknown)`.
 The same settings can live in one JSON file, so a laptop does not need a shell
 profile full of keys. The file is `$XDG_CONFIG_HOME/cpami/config.json`, else
 `~/.config/cpami/config.json` (on Windows `%USERPROFILE%\.config\cpami\config.json`).
-`-config PATH` or `CPAMI_CONFIG` points somewhere else. A missing file is fine;
+`--config PATH` or `CPAMI_CONFIG` points somewhere else. A missing file is fine;
 a file that is not valid JSON, or has an unknown key, stops the command with
 exit 1 and names the path and line, never a value.
 
@@ -77,7 +77,7 @@ gone, and a file that still holds one stops the command like any other unknown
 key. The OpenScale lane fallback is read from the environment only
 (`CPAMI_OPENSCALE_LANES`).
 
-Each setting comes from the first of: the flag (`-gateway`, `-addr`, `-config`),
+Each setting comes from the first of: the flag (`--gateway`, `--addr`, `--config`),
 the environment variable, the config file, the default (`:8099` for `addr`). The
 file never overrides the environment, so a deployment that sets only variables
 behaves as before.
@@ -286,26 +286,26 @@ The ranking, best first:
 2. The larger remaining balance, when two credits accounts have the same share.
 3. The lower account id, so the same list always gives the same answer.
 
-For `-type opencode` the order is OpenScale, then OpenRouter (the free plan before
+For `--type opencode` the order is OpenScale, then OpenRouter (the free plan before
 the metered balance), and the quota left only orders accounts of the same provider.
 
 ```sh
 cpami next                         # the id of the best account: claude:alice@example.com
-cpami next -type claude            # only claude accounts (-provider is the same)
-cpami next -type opencode          # OpenScale, else OpenRouter
-cpami next -account openscale:account   # that account, whatever the ranking says
-cpami next -lines                  # one line: id, status, what is left, why not usable
-cpami next -json                   # the account as JSON, the same object as /api/accounts/{id}
+cpami next --type claude            # only claude accounts (--provider is the same)
+cpami next --type opencode          # OpenScale, else OpenRouter
+cpami next --account openscale:account   # that account, whatever the ranking says
+cpami next --lines                  # one line: id, status, what is left, why not usable
+cpami next --json                   # the account as JSON, the same object as /api/accounts/{id}
 ```
 
-`-account` (or `?account=` over HTTP) is an override: the account is returned when
+`--account` (or `?account=` over HTTP) is an override: the account is returned when
 it is in the list, usable or not, so the caller can see why it is not, and the
 filter does not apply. An id that is not in the list is the same answer as nothing
 usable. `pick` is an alias of `next`.
 
 When nothing is usable `cpami next` exits `3` with nothing on stdout, so
 `$(cpami next)` is empty, and writes `no usable account` to stderr with a line for
-each account the filter allows and why it cannot take work (`-json` also prints
+each account the filter allows and why it cannot take work (`--json` also prints
 those accounts on stdout). Over HTTP it is `409 {"error":"no usable account"}`.
 
 ## Writes: designed, not built
