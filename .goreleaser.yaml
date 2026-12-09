@@ -52,16 +52,18 @@ sboms:
   - id: archive
     artifacts: archive
 
-homepage: https://github.com/antimatter-studios/cpami
 brews:
   - name: cpami
     ids: [cpami]
+    # `homepage` belongs to the formula, not to the top level; goreleaser v2
+    # rejects a project-level one.
+    homepage: https://github.com/antimatter-studios/cpami
     repository:
       owner: antimatter-studios
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
     directory: Formula
-    description: One list of agent accounts across the CLIProxyAPI gateway and the provider APIs, with typed quota and a deterministic pick
+    description: One list of agent accounts across the CLIProxyAPI gateway and the provider APIs, with a typed quota and a recommendation of which to use now
     install: |
       bin.install "cpami"
     test: |
