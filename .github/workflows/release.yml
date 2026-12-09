@@ -3,6 +3,8 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # A failed release is re-run from the tag list, without moving the tag.
+  workflow_dispatch:
 
 permissions:
   contents: write
