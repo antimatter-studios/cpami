@@ -6,6 +6,15 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.5] — 2026-12-10
+
+### Added
+
+- **Account verbs on the CLI**: `cpami account disable|enable|refresh|delete <id>`
+  (`delete` needs `--confirm <id>`), and secret redaction across the output (#46).
+- **`cpami` with no command prints a landing screen**: the version, what cpami is,
+  the main commands and the current settings. It never starts a server (#48).
+
 ### Changed
 
 - **A missing or wrong value lists what would work, instead of the whole help.**
