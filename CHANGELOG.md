@@ -16,8 +16,9 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
   for and what it holds now; `--type` or `--provider` with a name that is not a
   provider lists the providers. Every one is still exit 2 with nothing on stdout.
   Other usage errors are one line and point at `cpami help`.
-- **`cpami` with no command lists the commands; it no longer starts the server.**
-  The server runs only as `cpami serve`, and `deploy/cpami.yaml` now says so.
+- **A flag with no command (`cpami --dashboard-url …`) no longer starts the
+  server.** The server runs only as `cpami serve`, and `deploy/cpami.yaml` now
+  says so.
 
 ## [0.1.4] — 2026-12-09
 

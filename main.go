@@ -111,8 +111,8 @@ func run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		fmt.Fprintln(stdout, versionLine())
 		return cli.ExitOK
 	}
-	// Everything else, nothing included, is a CLI command: with no command cli.Run
-	// lists them, and a leading flag that is not --version or --help is not one.
+	// Everything else is a CLI command; a leading flag that is not --version or
+	// --help is not one, and cli.Run lists the commands there are.
 	return cli.Run(args, stdout, stderr, getenv)
 }
 

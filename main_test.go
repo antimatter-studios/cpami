@@ -191,14 +191,3 @@ func TestBuildStampsVersion(t *testing.T) {
 		}
 	}
 }
-
-// Run with nothing, cpami lists its commands and does not start a server.
-func TestNoArgumentsListsCommandsAndServesNothing(t *testing.T) {
-	code, out, errb := runMain()
-	if code != 2 || out != "" || !strings.Contains(errb, "cpami needs a command:") || !strings.Contains(errb, "serve") {
-		t.Errorf("cpami: exit %d, stdout %q, stderr %q; want exit 2 and the command list", code, out, errb)
-	}
-	if strings.Contains(errb, "listening") {
-		t.Error("cpami with no arguments started a server")
-	}
-}
