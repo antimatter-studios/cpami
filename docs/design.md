@@ -7,8 +7,9 @@ screenshot pair in `docs/history/` and updates this file.
 ## What the page is for
 
 One operator's inference accounts, read at a glance: which account can take work
-now, when a blocked one returns, and how fast each quota is being spent. The page
-only reads; it records nothing.
+now, when a blocked one returns, and how fast each quota is being spent. The
+dashboard only reads. The Accounts page also manages: enable or disable, refresh,
+delete and add an account. CPAMI records nothing of its own.
 
 ## Requirements that outlast the look
 
@@ -37,12 +38,19 @@ only reads; it records nothing.
 - **Accounts (`/accounts`):** the list. One compact table: status, account,
   the one quota figure, how fast it is spending (pace or runway), when it is
   back, and the warning when it cannot take work. Each name links to its panel
-  on the dashboard. No charts.
+  on the dashboard. No charts. A last Manage column holds the controls of a
+  credential file (Disable or Enable, Refresh, Delete) and, for an API-key
+  account, a quiet line saying it comes from the gateway config. Delete asks a
+  second time and names the account. "Add an account" sits in the page heading
+  and opens a small form: Claude or Codex, then the sign-in flow. These controls
+  have square corners (at most .25rem), the console's type scale, no hover
+  change, and Delete is the red of Closed. A failure shows in the row.
 - Shared parts (head, styles, top bar, footer, scripts) live in
   `templates/console.html`.
 - Every 20 seconds each page fetches `/fragment?page=<page>` and swaps its own
   regions in place by id. It never reloads, so nothing flickers, and focus,
-  selection, scroll and an open sign-in panel are left alone.
+  selection, scroll and an open sign-in panel or delete confirm are left alone:
+  the swap waits while one is open.
 
 ## The bold element
 

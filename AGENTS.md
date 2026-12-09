@@ -75,7 +75,21 @@ Every visual change leaves two screenshots in `docs/history/`:
 
 - `./dev.sh` loads the keys, builds, and runs under `air`; the page is at
   `http://127.0.0.1:8099/`.
-- The gateway is already running on homelab; CPAMI reads it and never writes its
-  config or tokens.
+- The gateway is already running on homelab; CPAMI reads it. It writes to a
+  credential only when asked: enable or disable it, refresh it, delete it, and a
+  sign-in. It never writes the gateway's config, a provider key or a token. An
+  API-key account (OpenRouter, OpenScale) comes from that config, so a write on it
+  is `501`. A new write follows the same rules: typed route, management key even
+  over loopback, id resolved from a fresh read of the list, never from the path.
 - Tests live beside the package and run with `go test ./...`; a template change
   needs the template test to pass before it is committed.
+
+## Pull requests
+
+- A pull request is merged, never closed. If `main` has moved, rebase onto it and
+  merge; if it conflicts, resolve it and merge.
+- A privacy or history purge rewrites `main` and rebases the open pull request
+  onto the new history. It never deletes the branch, because deleting a branch
+  closes its pull request and loses the record of what it carried.
+- Closing is only for a pull request replaced by another, and the closing comment
+  names the replacement.

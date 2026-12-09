@@ -6,6 +6,23 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+### Added
+
+- **Manage an account from the Accounts page and over HTTP.** `PATCH
+  /api/accounts/{id}` enables or disables a credential file, `POST
+  /api/accounts/{id}/refresh` asks the gateway to refresh it, and `DELETE
+  /api/accounts/{id}?confirm={id}` deletes it. Each resolves the id from a fresh
+  read of the gateway's list, returns the account as the gateway then lists it, and
+  needs the management key even over loopback. An OpenRouter or OpenScale account
+  answers `501`. The page has a Manage column and an "Add an account" form for
+  Claude and Codex.
+
+### Changed
+
+- **CPAMI now says what it writes**: a credential's enable, disable, refresh and
+  delete, and a sign-in. It still never writes the gateway's config, a provider key
+  or a token.
+
 ## [0.1.3] — 2026-12-09
 
 ### Changed

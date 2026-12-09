@@ -10,10 +10,12 @@
 // With no subcommand it serves, so `cpami -addr :8099` and the container's CMD
 // keep working. See `cpami help`.
 //
-// It is read-only and records nothing: next reads the accounts and says which to
-// use. It never writes gateway config, never refreshes a token, and holds one
-// secret: the gateway's management key, which is also the bearer its own HTTP API
-// asks for. It calls no provider directly.
+// It records nothing: next reads the accounts and says which to use. The dashboard
+// and HTTP API change a credential only when asked: enable or disable it, ask the
+// gateway to refresh it, delete it, and sign in. CPAMI never writes gateway
+// config, a provider key or a token, and holds one secret: the gateway's
+// management key, which is also the bearer its own HTTP API asks for. It calls no
+// provider directly.
 package main
 
 import (

@@ -8,7 +8,10 @@
 <body data-page="accounts">
 {{template "bar-accounts" .}}
 <main class="wrap">
-  {{template "accounts-head" .}}
+  <div class="page-head">
+    {{template "accounts-head" .}}
+    {{template "add-account"}}
+  </div>
   {{template "dash" .}}
   {{template "console-foot" .}}
 </main>
@@ -21,9 +24,36 @@
 
 {{define "accounts-head"}}
 {{$b := board .Snapshot.AsOf}}
-<div id="accounts-head" class="page-head">
+<div id="accounts-head" class="head-text">
   <h1>Accounts</h1>
   <p>{{$b.Ready .Snapshot.Accounts}} of {{len .Snapshot.Accounts}} can take work now. Ready accounts come first; each name opens its panel on the dashboard.</p>
+</div>
+{{end}}
+
+{{/* Add an account. It is not part of the 20-second swap (fragment-accounts does
+     not carry it), so a half-filled form is never replaced. The sign-in it starts
+     is the one a signed-out account uses: /api/auth/start, then the status,
+     callback and cancel routes. */}}
+{{define "add-account"}}
+<button type="button" id="add-open" class="ctl solid" data-do="add-open" aria-expanded="false" aria-controls="add-account">Add an account</button>
+<div id="add-account" class="auth add" data-kind="gateway" hidden>
+  <form class="startform">
+    <label class="field"><span>Provider</span>
+      <select name="provider"><option value="claude">Claude</option><option value="codex">Codex</option></select>
+    </label>
+    <button type="submit" class="ctl solid">Start sign-in</button>
+    <button type="button" class="ctl" data-do="add-close">Close</button>
+  </form>
+  <div class="flow" hidden>
+    <a class="go" href="#" target="_blank" rel="noopener">Open the sign-in page</a>
+    <p>Open it, approve, and paste the code the page shows.</p>
+    <form class="codeform">
+      <label class="field"><span>Code</span><input name="code" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <button type="submit" class="ctl solid">Submit</button>
+      <button type="button" class="ctl" data-do="add-cancel">Cancel</button>
+    </form>
+  </div>
+  <p class="msg" role="status" aria-live="polite"></p>
 </div>
 {{end}}
 

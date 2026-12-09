@@ -197,13 +197,14 @@ else. CPAMI does not read `cooldowns[]`, `recent_requests`, `status_message`,
 | What the gateway would pick | Lacks. `next` ranks by quota left and ignores `priority`, `weight` and `strategy` | none |
 | Credential status, refresh error, sign-in-needed flag | Partial. `signed-out` is derived; `refresh_error`, `renewal_state`, `status_message` are not shown | `status = signed-out` |
 | Re-login Claude or Codex | Has | `POST /api/auth/start`, `GET /api/auth/status`, `POST /api/auth/callback`, `DELETE /api/auth/session` |
-| Add a new account (Claude or Codex) | Partial. The flow exists; it is framed as re-login of a known account | same routes |
+| Add a new account (Claude or Codex) | Has. "Add an account" on `/accounts` starts the same flow with a provider and no account target | same routes |
 | Login for Antigravity, Kimi, xAI, Devin, Copilot, Meta, plugin providers | Lacks | none |
 | SIWC bind | Lacks | none |
 | OpenScale device sign-in | Has (CPAMI-only; the gateway has nothing like it) | `/api/openscale/session*` |
-| Enable or disable an account | Lacks | none |
+| Enable or disable an account | Has, for a credential file. An API-key account (OpenRouter, OpenScale) is `501`: it lives in the gateway config, which CPAMI never writes | `PATCH /api/accounts/{id}` `{"disabled": true\|false}` |
+| Delete a credential | Has, with `?confirm=<id>` | `DELETE /api/accounts/{id}?confirm={id}` |
 | Reset a cooldown | Lacks | none |
-| Refresh a token | Lacks | none |
+| Refresh a token | Has, for a credential file | `POST /api/accounts/{id}/refresh` |
 | Verify a credential | Lacks | none |
 | Per-account priority, weight, prefix, note, proxy | Lacks | none |
 | Routing strategy, session affinity, failover | Lacks | none |
@@ -281,6 +282,13 @@ Costs are rough engineering hours including tests and the panel, not review time
 - **Cost.** 3 to 4 h.
 
 #### 2. Enable, disable, reset cooldown, refresh (writes on one account)
+
+**Built (issue 4):** enable or disable, refresh, delete, and add an account, as
+`PATCH`, `POST .../refresh` and `DELETE` on `/api/accounts/{id}` and the Manage
+column on `/accounts`. They resolve the id from the same `auth-files` list the page
+reads, which carries `name` and `auth_index`, and send the file `name`, falling back
+to the v0 `auth-files` routes when v8 answers a bare `404`. Config-sourced accounts
+answer `501`. **Not built:** reset cooldown, and the CLI verbs.
 
 - **Why it fits.** These are the weekly account actions, and each is one gateway
   call on a credential CPAMI already lists.
