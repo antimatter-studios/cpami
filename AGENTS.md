@@ -35,6 +35,14 @@ Every visual change leaves two screenshots in `docs/history/`:
     --screenshot="docs/history/$(date -u +%Y-%m-%dT%H-%M-%SZ)-<slug>-after.png" \
     http://127.0.0.1:8099/
   ```
+- A 360px capture needs a real 360xN viewport, not `--window-size=360`: Chrome
+  will not open a window under about 500px, so that flag gives a 500px page
+  cropped. Follow [Capturing at 360 px](docs/history/README.md#capturing-at-360-px)
+  (DevTools device metrics, then check `scrollWidth == 360`).
+- Every address in a capture is blacked out, and a capture is not committed until
+  `go run ./tools/redact <file>…` reports clean. See
+  [Redacting a capture](docs/history/README.md#redacting-a-capture). Keep a new
+  capture out of git until then.
 - Name the file for the change, not for the timestamp: `<slug>` describes what
   changed (`compact-rows`, `lane-meter`, `type-scale`).
 - Add a row to `docs/history/README.md` with the files, what changed, and why.

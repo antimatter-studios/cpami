@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -157,12 +158,19 @@ func (r *Registry) gatewayCall(ctx context.Context, gw, authIndex, url, who stri
 
 // upstreamCode reads the short "error" string of an upstream's error body, or "".
 // An error that is an object, or a long text, gives "": only a code is kept.
+//
+// The code is redacted like any gateway text (see errorText): a body that repeats
+// one of its own secret values inside the code gets "[redacted]" there.
 func upstreamCode(body []byte) string {
-	var e struct {
-		Error string `json:"error"`
-	}
-	if json.Unmarshal(body, &e) != nil || len(e.Error) > 64 {
+	var v map[string]any
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	if dec.Decode(&v) != nil {
 		return ""
 	}
-	return e.Error
+	code, ok := v["error"].(string)
+	if !ok || len(code) > 64 {
+		return ""
+	}
+	return RedactText(code, SecretValues(v)...)
 }

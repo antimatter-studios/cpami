@@ -175,11 +175,11 @@ func writeAccountError(rw http.ResponseWriter, err error) {
 	case errors.Is(err, accounts.ErrUnknownAccount):
 		writeJSON(rw, http.StatusNotFound, map[string]string{"error": "unknown account"})
 	case errors.Is(err, accounts.ErrNotFileBacked):
-		writeJSON(rw, http.StatusNotImplemented, map[string]string{"error": err.Error()})
+		writeJSON(rw, http.StatusNotImplemented, map[string]string{"error": safeText(err)})
 	case errors.Is(err, accounts.ErrAmbiguous):
-		writeJSON(rw, http.StatusConflict, map[string]string{"error": err.Error()})
+		writeJSON(rw, http.StatusConflict, map[string]string{"error": safeText(err)})
 	case errors.Is(err, accounts.ErrNoRoute):
-		writeJSON(rw, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		writeJSON(rw, http.StatusBadGateway, map[string]string{"error": safeText(err)})
 	case errors.As(err, &gw):
 		writeJSON(rw, http.StatusBadGateway, map[string]string{"error": gw.Message})
 	default:

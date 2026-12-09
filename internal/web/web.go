@@ -261,7 +261,7 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 func (w *Web) page(rw http.ResponseWriter, r *http.Request, name string) {
 	snap, err := w.reg.List(r.Context())
 	if err != nil {
-		http.Error(rw, err.Error(), http.StatusBadGateway)
+		http.Error(rw, safeText(err), http.StatusBadGateway)
 		return
 	}
 	// SignedIn picks the top bar's and the footer's action: "Sign out" with a
@@ -273,7 +273,7 @@ func (w *Web) page(rw http.ResponseWriter, r *http.Request, name string) {
 	}{Snapshot: snap, SignedIn: signedIn(r, w.reg.GatewayKey)}
 	var body bytes.Buffer
 	if err := w.tpl.ExecuteTemplate(&body, name, data); err != nil {
-		http.Error(rw, err.Error(), http.StatusInternalServerError)
+		http.Error(rw, "the page could not be rendered", http.StatusInternalServerError)
 		return
 	}
 	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -283,7 +283,7 @@ func (w *Web) page(rw http.ResponseWriter, r *http.Request, name string) {
 func (w *Web) accounts(rw http.ResponseWriter, r *http.Request) {
 	snap, err := w.reg.List(r.Context())
 	if err != nil {
-		http.Error(rw, err.Error(), http.StatusBadGateway)
+		http.Error(rw, safeText(err), http.StatusBadGateway)
 		return
 	}
 	// The default is every account, unusable and disabled included: an absent
@@ -304,7 +304,7 @@ func (w *Web) accounts(rw http.ResponseWriter, r *http.Request) {
 func (w *Web) account(rw http.ResponseWriter, r *http.Request, id string) {
 	snap, err := w.reg.List(r.Context())
 	if err != nil {
-		http.Error(rw, err.Error(), http.StatusBadGateway)
+		http.Error(rw, safeText(err), http.StatusBadGateway)
 		return
 	}
 	for _, a := range snap.Accounts {
@@ -352,19 +352,49 @@ func (w *Web) next(rw http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, accounts.ErrNoAccount) {
 			status = http.StatusConflict
 		}
-		writeJSON(rw, status, map[string]string{"error": err.Error()})
+		writeJSON(rw, status, map[string]string{"error": safeText(err)})
 		return
 	}
 	writeJSON(rw, http.StatusOK, a)
 }
 
+// writeJSON is the one place CPAMI writes JSON. Every value passed here is a typed
+// CPAMI value (an Account, a Snapshot, a fixed map of words), never a gateway
+// answer: a handler decodes the gateway into typed structs first, and a gateway
+// sentence goes through accounts.RedactText first. As the last line of defence the
+// encoded bytes are read back, and a value under a secret key name (api-key,
+// token, any name ending -key, ...) stops the response: it is not sent, and the
+// caller gets a fixed 500. A handler never echoes a request body either; the
+// tests plant a key in each and read the answer for it.
 func writeJSON(rw http.ResponseWriter, status int, v any) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetIndent("", " ")
+	if err := enc.Encode(v); err != nil || holdsSecret(buf.Bytes()) {
+		buf.Reset()
+		status = http.StatusInternalServerError
+		buf.WriteString("{\n \"error\": \"the answer was withheld: it held a secret\"\n}\n")
+	}
 	rw.Header().Set("Content-Type", "application/json")
 	rw.WriteHeader(status)
-	enc := json.NewEncoder(rw)
-	enc.SetIndent("", " ")
-	_ = enc.Encode(v)
+	_, _ = buf.WriteTo(rw)
 }
+
+// holdsSecret reads encoded JSON back and asks accounts.HoldsSecret. JSON that
+// cannot be read back is refused too.
+func holdsSecret(b []byte) bool {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return true
+	}
+	return accounts.HoldsSecret(v)
+}
+
+// safeText is an error in words that is safe to write: a gateway sentence, or a
+// transport message, with every secret taken out.
+func safeText(err error) string { return accounts.RedactText(err.Error()) }
 
 // newBoard is the page's view helper, the one template func the board needs
 // beyond the formatting above. Every method measures from the snapshot's as_of

@@ -59,14 +59,24 @@
     .topbar {
       position: sticky; top: 0; z-index: 5;
       display: flex; flex-wrap: wrap; align-items: center; gap: .5rem clamp(1rem, 3vw, 2.5rem);
-      padding: .875rem clamp(1rem, 3vw, 3rem);
+      padding: 1.25rem clamp(1rem, 3vw, 3rem) 1.1rem;
       background: rgba(15, 26, 51, .92);
       -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--edge);
     }
-    .brand { font: 700 1.125rem/1 var(--display); letter-spacing: .02em; color: var(--paper); text-decoration: none; }
+    /* The accent under the bar: the hairline the sign-in card uses, so the header
+       reads as a header rather than a strip of links. */
+    .topbar::after { content: ""; position: absolute; left: 0; bottom: -1px; width: clamp(4rem, 12vw, 9rem); height: 2px; background: var(--use); }
+    .brand { display: inline-flex; align-items: center; gap: .875rem; color: var(--paper); text-decoration: none; }
+    /* The mark is the lane row in miniature: six squares, three in use. It is the
+       one graphic in the bar, and it ties the header to the panels. */
+    .mark { display: grid; grid-template-columns: repeat(3, .44rem); gap: .19rem; }
+    .mark i { display: block; width: .44rem; height: .44rem; border: 1.5px solid var(--use); }
+    .mark i.on { background: var(--use); }
+    .word { display: block; font: 700 2rem/1 var(--display); letter-spacing: .005em; }
+    .tagline { display: block; margin-top: .25rem; font-size: .75rem; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--mist); }
     .nav { display: flex; gap: .25rem; margin: 0; padding: 0; list-style: none; }
-    .nav a { display: block; padding: .4rem .875rem; border-radius: 99px; font-size: .875rem; font-weight: 500; color: var(--mist); text-decoration: none; }
+    .nav a { display: block; padding: .4rem .875rem; border-radius: .2rem; font-size: .875rem; font-weight: 500; color: var(--mist); text-decoration: none; }
     .nav a[aria-current="page"] { color: var(--night); background: var(--paper); }
     .bar-end { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin-left: auto; font-size: .8125rem; color: var(--mist); }
     .bar-end a, .bar-end .linkish { font-weight: 600; }
@@ -101,8 +111,8 @@
     .returns :is(.st-closed, .st-signed-out) { color: var(--closed); }
     .returns :is(.st-disabled, .st-unreported) { color: var(--mist); }
 
-    .pick { margin: 0; padding: 1.25rem 1.5rem; font-size: .9375rem; color: var(--mist); background: var(--deck); border: 1px solid var(--edge); border-radius: 1.25rem; }
-    .pick code { font: 500 .875rem/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--paper); background: var(--night); padding: .125rem .4rem; border-radius: .375rem; white-space: nowrap; }
+    .pick { margin: 0; padding: 1.25rem 1.5rem; font-size: .9375rem; color: var(--mist); background: var(--deck); border: 1px solid var(--edge); border-radius: .25rem; }
+    .pick code { font: 500 .875rem/1.4 ui-monospace, "SF Mono", Menlo, monospace; color: var(--paper); background: var(--night); padding: .125rem .4rem; border-radius: .15rem; white-space: nowrap; }
 
     /* Accounts: one panel each, the dial first. */
     .accounts { display: grid; gap: 1rem; }
@@ -117,7 +127,7 @@
       padding: 1.75rem;
       background: var(--deck);
       border: 1px solid var(--edge);
-      border-radius: 1.5rem;
+      border-radius: .25rem;
     }
     .st-ready { --c: var(--use); --s: var(--ready); }
     .st-waiting { --c: var(--wait); --s: var(--wait); }
@@ -148,7 +158,16 @@
     .core small { font-size: .8125rem; line-height: 1.3; color: var(--mist); }
 
     .who { grid-area: who; min-width: 0; padding-top: .25rem; }
-    .status { display: inline-flex; align-items: center; gap: .5rem; margin: 0; padding: .25rem .75rem .25rem .625rem; border-radius: 99px; font-size: .8125rem; font-weight: 600; color: var(--night); background: var(--s); }
+        .status {
+      display: inline-flex; align-items: center; gap: .45rem; margin: 0; white-space: nowrap;
+      padding: .1875rem .625rem .1875rem .5rem; border-radius: .2rem;
+      border: 1px solid transparent;
+      font-size: .8125rem; font-weight: 600; color: var(--night); background: var(--s);
+    }
+    /* "Not reported" and "Disabled" are facts, not dead controls: an outline in
+       the muted ink, never a filled pill that reads as a broken button. */
+    :is(.st-disabled, .st-unreported) .status { background: transparent; color: var(--muted); border-color: var(--muted); }
+    :is(.st-disabled, .st-unreported) .status::before { background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
     .status::before { content: ""; width: .4375rem; height: .4375rem; border-radius: 50%; background: currentColor; }
     .prov { margin: .75rem 0 0; font: 650 1.5rem/1.1 var(--display); letter-spacing: -.01em; }
     .kind, .email { margin: .25rem 0 0; font-size: .875rem; color: var(--mist); overflow-wrap: anywhere; }
@@ -200,7 +219,7 @@
     .facts dt { font-size: .8125rem; color: var(--mist); }
     .facts dd { margin: .125rem 0 0; font: 600 1.125rem/1.25 var(--display); }
     .facts dd.sub { font: 400 .8125rem/1.35 var(--text); color: var(--mist); }
-    .chip { display: inline-block; padding: .125rem .625rem; border-radius: 99px; font: 600 .8125rem/1.5 var(--text); color: var(--night); background: var(--use); }
+    .chip { display: inline-block; padding: .125rem .625rem; border-radius: .2rem; font: 600 .8125rem/1.5 var(--text); color: var(--night); background: var(--use); }
     .chip.over { background: var(--wait); }
     .chip.even { background: var(--ready); }
     .chip.early { color: var(--paper); background: var(--track); }
@@ -213,15 +232,24 @@
     .row.wide { grid-template-columns: minmax(0, 1fr) clamp(7.5rem, 10vw, 9rem); row-gap: .375rem; }
     .row.wide .bar { grid-column: 1 / -1; }
     .row.wide .lbl { color: var(--paper); overflow-wrap: anywhere; }
-    .bar { display: block; height: .5rem; background: var(--track); border-radius: 99px; overflow: hidden; }
-    .bar > span { display: block; height: 100%; min-width: 3px; background: var(--use); border-radius: 99px; transform-origin: left center; }
+    .bar { display: block; height: .5rem; background: var(--track); border-radius: .1rem; overflow: hidden; }
+    .bar > span { display: block; height: 100%; min-width: 3px; background: var(--use); transform-origin: left center; }
 
     .plan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem 2.5rem; margin-top: 1.25rem; }
     .lanes { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .875rem; margin: 1.25rem 0 0; font-size: .875rem; color: var(--mist); }
     .pills { display: inline-flex; gap: .3rem; }
-    .pills i { width: 1.25rem; height: .75rem; border: 1.5px solid var(--use); border-radius: 99px; }
-    .pills i.on { background: var(--use); }
-    .split { display: flex; gap: 2px; height: .75rem; border-radius: 99px; overflow: hidden; }
+    .pills i { width: 1.1rem; height: .8rem; border: 1.5px solid var(--use); border-radius: .1rem; }
+    /* A lane in use breathes: it is live, not a static tick. The stagger makes
+       the row read as a wave rather than one blinking block. */
+    .pills i.on { background: var(--use); animation: lane 2.6s ease-in-out infinite; }
+    .pills i.on:nth-child(2) { animation-delay: .18s; }
+    .pills i.on:nth-child(3) { animation-delay: .36s; }
+    .pills i.on:nth-child(4) { animation-delay: .54s; }
+    .pills i.on:nth-child(5) { animation-delay: .72s; }
+    .pills i.on:nth-child(6) { animation-delay: .9s; }
+    .pills i.on:nth-child(n+7) { animation-delay: 1.08s; }
+    @keyframes lane { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+    .split { display: flex; gap: 2px; height: .75rem; border-radius: .1rem; overflow: hidden; }
     .split span { display: block; height: 100%; min-width: 3px; }
     .k1 { background: var(--use); }
     .k2 { background: #5f78d6; }
@@ -255,12 +283,12 @@
     /* Dashboard table: one row per account, no charts. */
     .dash { margin-top: 0; }
     .page-head h1 + p { margin: 0; }
-    .dash-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; background: var(--deck); border: 1px solid var(--edge); border-radius: 1.25rem; overflow: hidden; }
+    .dash-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; background: var(--deck); border: 1px solid var(--edge); border-radius: .25rem; overflow: hidden; }
     .dash h2 { margin: 0 0 .75rem; font: 650 1.25rem/1.2 var(--display); }
     .dash-table th, .dash-table td { padding: .875rem clamp(.75rem, 1.5vw, 1.25rem); text-align: left; vertical-align: top; border-bottom: 1px solid var(--edge); overflow-wrap: anywhere; }
     .dash-table tbody tr:last-child > * { border-bottom: 0; }
     .dash-table thead th { font-size: .8125rem; font-weight: 500; color: var(--mist); padding-top: .75rem; padding-bottom: .75rem; }
-    .dash-table .c-status { width: clamp(7.5rem, 10vw, 9rem); }
+    .dash-table .c-status { width: clamp(8.5rem, 11vw, 10rem); }
     .dash-table .c-acct { width: clamp(11rem, 20vw, 18rem); }
     .dash-table .c-fig { width: clamp(9rem, 14vw, 12rem); }
     .dash-table .c-back { width: clamp(9rem, 14vw, 13rem); }
@@ -278,7 +306,7 @@
     .page-head, .head-text { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 2rem; }
     .page-head { margin-bottom: 1.5rem; }
     .head-text { flex: 1 1 30rem; }
-    .dash-table .c-manage { width: clamp(11rem, 18vw, 15rem); }
+    .dash-table .c-manage { width: clamp(13.5rem, 21vw, 17rem); }
     .page-head h1 { font-size: clamp(2rem, 4vw, 2.75rem); max-width: none; }
     .page-head p { color: var(--mist); }
 
@@ -321,6 +349,10 @@
     .ctl:disabled { opacity: .6; cursor: progress; }
     .manage { display: grid; gap: .5rem; }
     .manage .normal, .manage .btns { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .manage .normal { flex-wrap: nowrap; gap: .375rem; }
+    /* The three row actions stay on one line: the column is wide enough for
+       them, and a wrapped "Delete" under two others reads as a mistake. */
+    .manage .normal { flex-wrap: nowrap; gap: .375rem; }
     .manage [hidden] { display: none; }
     .manage .ask p { margin: 0 0 .625rem; font-size: .8125rem; color: var(--mist); }
     .manage .ask b { font-weight: 600; color: var(--paper); overflow-wrap: anywhere; }
@@ -347,7 +379,7 @@
     @keyframes grow { from { transform: scaleX(0); } }
     .settled :is(.ring, .bar > span, .split) { animation: none; }
     @media (prefers-reduced-motion: reduce) {
-      .ring, .bar > span, .split { animation: none; }
+      .ring, .bar > span, .split, .pills i.on { animation: none; }
     }
 
     @media (max-width: 64rem) {
@@ -394,8 +426,13 @@
 
 {{/* The top bar. "bar-dashboard" and "bar-accounts" mark the current section;
      the as-of time sits in its own region so the 20-second swap updates it. */}}
+{{define "brand"}}<a class="brand" href="/">
+  <span class="mark" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span>
+  <span><span class="word">CPAMI</span><span class="tagline">Inference accounts</span></span>
+</a>{{end}}
+
 {{define "bar-dashboard"}}<header class="topbar">
-  <a class="brand" href="/">CPAMI</a>
+  {{template "brand"}}
   <nav aria-label="Sections"><ul class="nav"><li><a href="/" aria-current="page">Dashboard</a></li><li><a href="/accounts">Accounts</a></li></ul></nav>
   {{template "pulse"}}
   {{template "bar-end" .}}
@@ -416,7 +453,7 @@
 </div>{{end}}
 
 {{define "bar-accounts"}}<header class="topbar">
-  <a class="brand" href="/">CPAMI</a>
+  {{template "brand"}}
   <nav aria-label="Sections"><ul class="nav"><li><a href="/">Dashboard</a></li><li><a href="/accounts" aria-current="page">Accounts</a></li></ul></nav>
   {{template "bar-end" .}}
 </header>{{end}}

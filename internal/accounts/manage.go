@@ -253,7 +253,7 @@ func (r *Registry) sendCredential(ctx context.Context, c credentialCall, path st
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return &HTTPError{URL: path, Status: resp.StatusCode, Message: errorText(resp.Body)}
+		return &HTTPError{URL: path, Status: resp.StatusCode, Message: errorText(resp.Body, r.GatewayKey)}
 	}
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
 	return nil

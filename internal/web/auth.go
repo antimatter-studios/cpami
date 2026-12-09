@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 
+	"cpami/internal/accounts"
 	"cpami/internal/reauth"
 )
 
@@ -44,7 +45,7 @@ func (w *Web) authStatus(rw http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(rw, http.StatusOK, map[string]string{
 		"status": sessionStatus(s.Status),
-		"error":  s.Error,
+		"error":  accounts.RedactText(s.Error),
 	})
 }
 
@@ -105,5 +106,5 @@ func writeAuthError(rw http.ResponseWriter, err error) {
 	case errors.Is(err, reauth.ErrNoCallback):
 		status = http.StatusNotImplemented
 	}
-	writeJSON(rw, status, map[string]string{"error": err.Error()})
+	writeJSON(rw, status, map[string]string{"error": safeText(err)})
 }

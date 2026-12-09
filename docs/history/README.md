@@ -6,6 +6,156 @@ for the change, captured from the running page rather than from source.
 Every address in a capture is blacked out before it is committed, so the images
 can travel without publishing an account identity.
 
+## Capturing at desktop width
+
+Capture the running page, not a file, with headless Chrome. These flags are the
+standard: `--headless=new`, `--force-prefers-reduced-motion` so nothing is
+mid-animation, and a virtual time budget so the page has settled.
+
+```sh
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --headless=new --disable-gpu --hide-scrollbars \
+  --force-prefers-reduced-motion --virtual-time-budget=3000 \
+  --window-size=1440,1000 \
+  --screenshot="docs/history/$(date -u +%Y-%m-%dT%H-%M-%SZ)-<slug>-after.png" \
+  http://127.0.0.1:8099/
+```
+
+Desktop width is safe with `--window-size`, because 1440 is above Chrome's
+minimum window width. Below about 500 px it is not.
+
+## Capturing at 360 px
+
+A 360 px capture needs a real 360 by N viewport. Do not use `--window-size=360,N`:
+Chrome's minimum window width is about 500 px, so the page is laid out at 500 px
+and the picture is cropped to 360 px. The file is 360 px wide, but it shows a
+500 px page with its right 140 px cut off, so a layout that is fine at 360 px
+looks broken. Chrome does not warn about it. This is the measurement:
+
+```sh
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new \
+  --window-size=360,800 --dump-dom \
+  'data:text/html,<body><script>document.body.textContent="scrollWidth="+document.documentElement.scrollWidth</script>'
+# <body>scrollWidth=500</body>
+```
+
+Set the viewport with DevTools device metrics instead: the
+`Emulation.setDeviceMetricsOverride` command, with `width` 360, your height,
+`deviceScaleFactor` 1 and `mobile` false. By hand, that is DevTools, the device
+toolbar (Cmd-Shift-M), Responsive, 360 by N, device pixel ratio 1, and "Capture
+screenshot" from its menu. To script it, start headless Chrome with a debugging
+port and drive it from Node 22 or later, which has `fetch` and `WebSocket`
+built in:
+
+```sh
+"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+  --headless=new --disable-gpu --hide-scrollbars \
+  --remote-debugging-port=9222 --user-data-dir="$(mktemp -d)" about:blank &
+node shot360.mjs http://127.0.0.1:8099/ \
+  "docs/history/$(date -u +%Y-%m-%dT%H-%M-%SZ)-<slug>-360-after.png" 1000
+kill %1
+```
+
+where `shot360.mjs` (keep it outside the repository, or in `/tmp`) is:
+
+```js
+import { writeFileSync } from 'node:fs';
+
+const [url, out, height = '1000'] = process.argv.slice(2);
+const targets = await (await fetch('http://127.0.0.1:9222/json')).json();
+const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+await new Promise((resolve) => ws.addEventListener('open', resolve));
+
+let id = 0;
+const waiting = new Map();
+ws.addEventListener('message', (e) => {
+  const m = JSON.parse(e.data);
+  waiting.get(m.id)?.(m.result);
+});
+const send = (method, params = {}) =>
+  new Promise((resolve) => {
+    waiting.set(++id, resolve);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+
+// A real 360 x N viewport, not a window size.
+await send('Emulation.setDeviceMetricsOverride', {
+  width: 360, height: Number(height), deviceScaleFactor: 1, mobile: false,
+});
+await send('Emulation.setEmulatedMedia', {
+  features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+});
+await send('Page.navigate', { url });
+await new Promise((resolve) => setTimeout(resolve, 3000));
+
+// The check: nothing may sit past the right edge, and the layout width is 360.
+const { result } = await send('Runtime.evaluate', {
+  expression: 'document.documentElement.scrollWidth', returnByValue: true,
+});
+if (result.value !== 360) {
+  console.error(`scrollWidth is ${result.value}, not 360: not a 360 px capture`);
+  process.exit(1);
+}
+const { data } = await send('Page.captureScreenshot', { format: 'png' });
+writeFileSync(out, Buffer.from(data, 'base64'));
+console.log(`${out}: scrollWidth 360`);
+process.exit(0);
+```
+
+Check every 360 px capture before it goes into the table: in the page,
+`document.documentElement.scrollWidth` must be exactly `360`. At 500 it is a
+cropped window; above 360 on a real 360 px viewport it is a page that overflows,
+which is a layout bug to fix, not a capture to keep. The script above refuses to
+write the file otherwise.
+
+### Known-cropped captures
+
+These three were taken from the 500 px window with `--window-size=360`. They are
+360 px wide files of a 500 px page, so they look cropped on the right and are not
+a record of the layout at 360 px:
+
+- `2026-12-09T18-13-58Z-accounts-360-after.png`
+- `2026-12-09T18-13-58Z-dashboard-360-after.png`
+- `2026-12-09T18-29-44Z-panels-360-before.png`
+
+A later capture used a true 360 px viewport and corrected the record. History is
+never overwritten, so the three stay as they are; read them with that in mind.
+
+## Redacting a capture
+
+A capture shows a real account address, and the repository is public, so a new
+capture stays out of git until it is redacted. From the repository root:
+
+```sh
+go run ./tools/redact docs/history/<capture>.png…
+```
+
+The tool needs the `tesseract` binary on `PATH` (`brew install tesseract`) and
+nothing else. It reads the image with tesseract, on the image and on an inverted
+copy because tesseract cannot read light text on a dark page, blacks out the
+address and every fragment of it, then reads the image again to prove it is gone.
+It repeats until the second read finds nothing.
+
+- Exit 0 and `clean` for every file: the capture is safe to commit.
+- Exit 1 and `NOT CLEAN`: something is still legible. Do not commit the capture.
+  Black it out by hand, then run the tool again; it must say `clean`.
+- Exit 2: bad arguments, or `tesseract` is not installed.
+
+**A capture is not committed until the tool reports clean.** Running it again on
+a clean capture changes nothing. It never blacks out a provider name (Claude,
+Codex, OpenRouter, OpenScale), a status word or a chart; it matches an address,
+its fragments, and a contiguous tail such as `com`, and it matches them without
+their dots, because tesseract sometimes reads `chris.alex.thomas@gmail.com` as
+plain words. The name fragments it looks for are `chris,alex,thomas`; change them
+with `-names a,b,c` or `REDACT_NAMES`, and add a pattern with `-pattern` or
+`REDACT_PATTERN`.
+
+The tool is for new captures. A capture already in `docs/history/` is never
+rewritten when it is clean, so `go run ./tools/redact docs/history/*.png` is safe
+as a check; do not use it to change the look of an old capture.
+
+## History
+
 | When (UTC) | Change | Before | After |
 |---|---|---|---|
 | 2026-12-09T12:55Z | first ledger layout drafted | — | <a href="2026-12-09T12-55-57Z-dispatch-board-before.png"><img src="2026-12-09T12-55-57Z-dispatch-board-before.png" width="320" alt=""></a> |
