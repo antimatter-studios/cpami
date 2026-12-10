@@ -58,12 +58,13 @@ func (r *runner) offer(why string, choices []choice) int {
 	for _, c := range choices {
 		width = max(width, len(c.value))
 	}
+	on := r.styled(r.err)
 	for _, c := range choices {
 		if c.about == "" {
-			fmt.Fprintf(r.err, "  %s\n", c.value)
+			fmt.Fprintf(r.err, "  %s\n", paint(on, styleKey, c.value))
 			continue
 		}
-		fmt.Fprintf(r.err, "  %-*s  %s\n", width, c.value, c.about)
+		fmt.Fprintf(r.err, "  %s  %s\n", paint(on, styleKey, fmt.Sprintf("%-*s", width, c.value)), paint(on, styleDim, c.about))
 	}
 	return ExitUsage
 }
