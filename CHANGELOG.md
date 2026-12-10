@@ -6,6 +6,18 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.9] — 2026-12-10
+
+### Added
+
+- **The CLI is styled on a terminal, and plain everywhere else** (#132): a bold
+  heading, bold key names, green for a value the file sets, dim for a default and
+  the descriptions, and yellow for `(not set)`, in the config table and the usage
+  list. The padding is computed before the style is applied, so the escapes never
+  count towards the column width, and a pipe, a log, a buffer or `NO_COLOR` gets
+  the same text with no escapes. There is no interactive TUI and no bubbletea:
+  nothing takes over the screen or waits for a keypress.
+
 ## [0.1.8] — 2026-12-10
 
 ### Fixed
