@@ -6,6 +6,20 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.8] — 2026-12-10
+
+### Fixed
+
+- **The key mask no longer prints the key's length.** `Mask` printed the first
+  four characters and then one `*` per remaining character, so a 64-character
+  management key became 4 characters and 60 stars on a screen anyone can see. It
+  is now the first four and a fixed `****`, and a secret of eight characters or
+  fewer is all stars (#128).
+- **`cpami config get management-key` printed the key whole**, so a one-key read
+  was a second way to see it. It is masked like every other screen now, and
+  `config get --reveal` is rejected, so `config list --reveal` stays the only
+  way to print it whole (#128).
+
 ## [0.1.7] — 2026-12-10
 
 ### Added
