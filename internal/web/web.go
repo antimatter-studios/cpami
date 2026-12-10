@@ -230,25 +230,6 @@ func New(reg *accounts.Registry) *Web {
 }
 
 func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
-	// A deployment mounted under a path receives /dashboard/...; strip it so the
-	// routes below are the same at the root and under a mount, and redirect the
-	// bare mount to a trailing slash so a relative link resolves under it.
-	if base := w.base; base != "" {
-		switch {
-		case r.URL.Path == base:
-			http.Redirect(rw, r, base+"/", http.StatusMovedPermanently)
-			return
-		case !strings.HasPrefix(r.URL.Path, base+"/"):
-			http.NotFound(rw, r)
-			return
-		}
-		stripped := new(http.Request)
-		*stripped = *r
-		url := *r.URL
-		url.Path = strings.TrimPrefix(r.URL.Path, base)
-		stripped.URL = &url
-		r = stripped
-	}
 	// Every answer carries them: a page, a JSON body and an error alike.
 	setSecurityHeaders(rw.Header())
 	// A mount strips its own prefix: the routes below are written once, at the
