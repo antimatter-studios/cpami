@@ -718,6 +718,19 @@
     // time. It is not part of any swapped region, so an open panel survives.
     // The excluded models are read-only: the provider-level restriction the
     // gateway reports, shown beside the settings.
+    // The plugins are read-only: whether they are on, the ones installed, and
+    // how many the store offers. CPAMI never changes one.
+    function loadPlugins(box) {
+      call('GET', '/api/plugins').then(function (j) {
+        var wrap = box.querySelector('.plugins');
+        var rows = box.querySelector('.plugins-rows');
+        var n = (j.installed || []).length;
+        rows.textContent = (j.enabled ? 'on' : 'off') + ' · ' + n +
+          (n === 1 ? ' plugin installed' : ' plugins installed') + ' · ' +
+          (j.available || 0) + ' in the store';
+        wrap.hidden = false;
+      }).catch(function () {});
+    }
     function loadModelRules(box) {
       call('GET', '/api/model-rules').then(function (j) {
         var wrap = box.querySelector('.model-rules');
@@ -850,6 +863,7 @@
         var panel = btn.closest('.settings');
         loadSettings(panel);
         loadModelRules(panel);
+        loadPlugins(panel);
         return;
       }
       if (act === 'setting-save') { saveSetting(btn); return; }

@@ -272,7 +272,12 @@ verifiable now.
       shown beside the settings when the panel loads. A per-credential rule and the
       aliases in use do not exist on this gateway (`model-rules` -> `404`,
       `oauth-model-alias` -> `null`).
-      **Remaining:** #21 (plugins).
+      **#21 done (read half):** `GET /api/plugins` -> live `enabled false`,
+      `dir plugins`, `installed []`, `available 213`, from `plugins` and
+      `plugin-store`; the settings panel shows one line. Preferring
+      plugin-reported quota stays blocked (`quota/providers` -> `[]`,
+      `quota/fetch` -> `501`).
+      **P3.4 complete** except #16 and #18, both blocked on a gateway route.
 
 ## Rules for each run
 
