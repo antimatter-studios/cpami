@@ -409,6 +409,35 @@ verifiable now.
       (`expiresAt 1796771985597`, 2026-12-09 00:19), so that path answers
       `HTTP 401`; without an override the ranking comes from cpami and claude
       answers normally.
+## Phase 5 — limit which models a key may use
+
+- [ ] **A key may use only some models, so the TV cannot spend Opus.** Chris:
+      *"I don't want my TV using opus, it's too expensive, but if the agent
+      decides to use it, I have no way to stop it right now."* **Blocked on the
+      owner's go-ahead, because it changes the process that serves every agent.**
+      - The core's own key list cannot do it: `GET /v0/management/api-keys`
+        returns five `name:key` strings with no per-key fields, and
+        `GET /v0/management/config` has `plugins: {"enabled": false, "dir":
+        "plugins", "configs": {}}`. Upstream [PR
+        #7554](https://github.com/router-for-me/CLIProxyAPI/pull/7554) would add
+        `access.api-key-model-access`, and it is still open.
+      - The binary can load plugins: every management answer carries
+        `x-cpa-support-plugin: 1`, and `GET /v0/management/plugin-store` has 213
+        entries, including `key-model-access` (per-key model allow and deny, and it
+        filters `/v1/models`), `cpa-key-policy`, and `cpa-combo-access`.
+      - It needs, on the homelab: the plugin's `.so` in
+        `/root/.cli-proxy-api/plugins/` (the PVC), a `plugins:` block in
+        `/root/.cli-proxy-api/config.yaml` with `enabled: true` and an
+        **allowlist** for the `agent-tv` key (`claude-sonnet-*`, `claude-haiku-*`,
+        …) rather than a deny, so it fails closed, and a restart of the pod.
+      - **Proof to expect:** `403 model_not_allowed` for that key on
+        `claude-opus-*` and `200` on `claude-sonnet-*`, with the catalog under
+        `GET /v1/models` no longer listing Opus. The request-time check is the
+        boundary; the catalog is ergonomics.
+      - **Why it waits:** it is third-party code loaded into the request path and a
+        restart of the gateway all agents use. That is the owner's decision, not a
+        scheduled run's.
+
 ## Rules for each run
 
 - Take the first unchecked item, in order, and do it.
