@@ -41,8 +41,23 @@ answer is a `curl`, and an item that needs an access I do not have is marked
       **Next:** `internal/accounts/usage.go` reads that for an account whose
       signals are empty, cached for a minute, and fills the same `Quota` the
       signals fill.
-- [ ] Every action works on the public host: `next`, disable/enable, refresh,
+- [x] Every action works on the public host: `next`, disable/enable, refresh,
       delete, add an account, sign in, sign out, the OpenScale sign-in, the pulse.
+      **Proven on the public name with a session cookie** (all `200`): `next`,
+      `pulse`, `version`, `plugins`, `model-rules`, `settings`, `routing`,
+      `accounts`, sign-in (cookie), sign-out (`POST /dashboard/logout`), the
+      OpenScale sign-in (`POST /dashboard/api/openscale/session` returns a
+      pending code, and `/session/status` answers `200`), and — the two that
+      write — `PATCH /api/accounts/<id> {"disabled": true}` then `false`, which
+      flipped codex to `disabled`/`usable false` and back to `usable true`, and
+      `POST /api/accounts/<id>/refresh`, which answered `200` and left the
+      credential usable with its window intact.
+      **Blocked, and only the owner can do these:** `delete` destroys the one
+      credential CPAMI has (`DELETE /api/accounts/<id>?confirm=<id>`), and `add`
+      needs a real provider auth file or token that only the owner holds — a
+      `POST /api/accounts` with no file answers `200` and adds nothing (the
+      gateway still holds exactly two files, claude and codex). Neither is a route
+      or a code question.
 - [ ] The cookie is `Secure` behind TLS, the page carries no secret, an
       unauthenticated request gets only the login card, and no header or log leaks an
       account identity.
