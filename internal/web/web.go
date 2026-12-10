@@ -211,6 +211,8 @@ func New(reg *accounts.Registry) *Web {
 }
 
 func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
+	// Every answer carries them: a page, a JSON body and an error alike.
+	setSecurityHeaders(rw.Header())
 	// /login is the one path that turns a key into a session, so it cannot
 	// require a session; it verifies the key itself. /healthz stays open so a
 	// probe never needs one.

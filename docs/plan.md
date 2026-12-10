@@ -178,12 +178,16 @@ verifiable now.
       `X-Forwarded-For`. Proven on a second server: `401` ten times, then
       `429` with `Retry-After: 60`; another caller is unaffected; the window
       frees after a minute; a wrong key never asks the gateway.
-- [ ] **P2.7** Security headers on every page: `Content-Security-Policy`,
+- [x] **P2.7** Security headers on every page: `Content-Security-Policy`,
       `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`.
-      **Finding at 01:41:** only `X-Content-Type-Options: nosniff` is sent; there
-      is no CSP, no `X-Frame-Options` and no `Referrer-Policy`. To implement:
-      one middleware that sets all four (a CSP that allows the two font hosts and
-      nothing else), a check with `curl -I`, and a test.
+      Found at 01:41 (only `nosniff`) and fixed at 02:05: one middleware sets all
+      four on every answer, a page, a JSON body and an error alike. The policy is
+      `default-src 'none'`, fonts from the two Google hosts, `connect-src 'self'`,
+      `form-action 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`; inline
+      style and script are allowed because the page keeps both inline.
+      `HEAD /login` was `405` and now answers `200` like GET.
+      Proven with `curl -I` on `/`, `/login` and `/healthz`, and the dashboard
+      still renders with the policy.
 - [x] **P2.8** No open redirect on `/login`, and no key in a URL.
       Proven at 01:41: `GET /login?next=https://evil.example` -> `200` with the
       form, and no `Location`; the `next` parameter is not used at all. A key in a

@@ -596,3 +596,32 @@ func TestAuthNeverEchoesTheKey(t *testing.T) {
 		}
 	}
 }
+
+// Every answer carries the security headers, a page, a JSON body and an error
+// alike, and the login form answers HEAD like GET.
+func TestSecurityHeaders(t *testing.T) {
+	reg, _ := fixtureRegistry(t)
+	h := New(reg)
+	for _, c := range []struct{ method, path, auth string }{
+		{"GET", "/", ""},                    // the login form
+		{"GET", "/healthz", ""},             // the open probe
+		{"GET", "/api/accounts", ""},        // a 401
+		{"GET", "/api/accounts", bearerKey}, // a JSON body
+		{"HEAD", "/login", ""},              // a probe of the form
+	} {
+		rec := request(h, c.method, c.path, c.auth)
+		for name, want := range map[string]string{
+			"Content-Security-Policy": "default-src 'none'",
+			"X-Content-Type-Options":  "nosniff",
+			"X-Frame-Options":         "DENY",
+			"Referrer-Policy":         "no-referrer",
+		} {
+			if got := rec.Header().Get(name); !strings.Contains(got, want) {
+				t.Errorf("%s %s: %s = %q, want %q", c.method, c.path, name, got, want)
+			}
+		}
+	}
+	if rec := request(h, "HEAD", "/login", ""); rec.Code != http.StatusOK {
+		t.Errorf("HEAD /login = %d, want 200", rec.Code)
+	}
+}
