@@ -41,6 +41,10 @@ refuses SSH with both keys in `~/.ssh`.
 
 - [ ] **P0.1** Ask for one of: SSH access to the VPS, the reverse-proxy config, or
       a gateway route that forwards `/dashboard`. Nothing can be published without one.
+      **Blocked at 01:17**, retried each run:
+      `GET https://ai.homelab.antimatter-studios.com/dashboard` -> `404`,
+      `ssh chris@158.220.100.6` -> `Permission denied (publickey,password)`,
+      `ssh chris@213.136.70.151` -> the same.
 - [ ] **P0.2** If the gateway can host it: confirm its routing/static support and
       add `/dashboard` → CPAMI. The gateway is the owner's; a change there is his call.
 - [ ] **P0.3** If a proxy is in front: route `/dashboard` → the homelab tunnel
