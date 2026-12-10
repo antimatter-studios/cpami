@@ -64,29 +64,33 @@ refuses SSH with both keys in `~/.ssh`.
       applying it needs the VPS.
 - [ ] **P0.3** If a proxy is in front: route `/dashboard` → the homelab tunnel
       (`ssh -R 8099`) or a CPAMI container, with TLS and the same cookie domain.
-      **Prepared, not applied:** both proxy snippets and the tunnel fallback are in
-      `deploy/PUBLIC-ROUTE.md`, and the specific one is `deploy/VPS-ROUTE.md`:
-      the stack already sends `*.homelab…` through `homelab-tunnel` to the Pi, so
-      `ai.homelab…` is inside that wildcard and a **more specific**
-      `Host(ai.homelab…) && PathPrefix(/dashboard)` route shadows only that path
-      while the gateway keeps `/v0/*` on the same host. It needs an image, which
-      `.github/workflows/image.yml` now pushes to `ghcr.io/antimatter-studios/cpami`.
+      **Prepared, not applied:** `deploy/PUBLIC-ROUTE.md` has the proxy in
+      general. The specific change is on the **Pi** (`deploy/HOMELAB-ROUTE.md`),
+      because the VPS only sends the wildcard there; `antimatter-vps` needs no
+      change. It needs an image, which `.github/workflows/image.yml` pushes to
+      `ghcr.io/antimatter-studios/cpami`.
       **The pod shape is proven:** `deploy/cpami.yaml` now names
       `ghcr.io/antimatter-studios/cpami:edge`, passes `--secure-cookies`, and
       mounts a `ca-certificates` ConfigMap at `/etc/ssl/certs`. Built and run
       here with the real gateway: `healthz 200`, `/ 401`, the cookie `Secure`,
       and `tools/smoke` **41 checks, 0 failed** — the container reads
       `https://ai.homelab…` with the mounted CA.
-      **The route is now exact for `antimatter-vps`:** `deploy/VPS-ROUTE.md`
-      has a `Cpami` component with an `IngressRoute`
-      `Host(ai.homelab…) && PathPrefix(/dashboard)` plus a `stripPrefix`
-      Middleware, which beats the wildcard `HostRegexp(*.homelab…) &&
-      PathPrefix(/)` for that path only — the same subdomain, overlapping, and
-      the gateway keeps `/v0/*` and `/v1/*`. The image it pulls is
-      `ghcr.io/antimatter-studios/cpami:<tag>`, built and pushed by the new
-      `.github/workflows/image.yml` (10.2 MB, `--version` checked locally).
-      **Not applied:** `antimatter-vps` is mid-edit by another agent, so the
-      component is written out rather than committed into a busy checkout.
+      **The route belongs on the Pi, not on the VPS** (the owner's correction,
+      and he is right): the VPS sends every `*.homelab…` name to the tunnel, so
+      `ai.homelab…` is answered by the Pi's Traefik and `antimatter-vps` needs
+      no change. `deploy/HOMELAB-ROUTE.md` is the exact change there: a Pulumi
+      Ingress for `Host(ai.homelab…)` and `Path /dashboard` (`Prefix`), which
+      wins over whatever answers `/`, so the gateway keeps `/v0/*`. It also names
+      the trap: an Ingress path is not stripped, so `/dashboard/...` would reach
+      CPAMI and `404`, and the `stripPrefix` Middleware is the change.
+      **The Pi's gateway route is undeclared:** `homelab-server` has no
+      `ai.homelab` at all (`go/copyparty.go` is the only Ingress pattern), so
+      the route is one of the "Ingresses nobody declared" from the 2026-09-30
+      design; the doc gives the `kubectl get ingress -A | grep -i ai` that finds
+      it.
+      **Not applied:** `homelab-server` is mid-edit by another agent
+      (`go/githubRunners.go`, `go/crashCapture.go` and a crash-capture file),
+      so the component is written out rather than committed under them.
       **A second path was built instead of waiting:** `serve --tls-cert`/
       `--tls-key` (or `CPAMI_TLS_CERT`/`CPAMI_TLS_KEY`) terminates TLS in
       CPAMI itself, so a host with a certificate needs no proxy. Proven with a
