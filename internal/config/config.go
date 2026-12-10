@@ -51,6 +51,7 @@ var keys = []Key{
 	{Name: "gateway-url", Env: "CPAMI_GATEWAY_URL", Description: "URL of the CLIProxyAPI gateway cpami reads; required"},
 	{Name: "management-key", Env: "CPAMI_MANAGEMENT_KEY", Secret: true, Description: "the gateway's management key; required"},
 	{Name: "dashboard-url", Env: "CPAMI_DASHBOARD_URL", Default: "http://127.0.0.1:8099", Description: "where cpami serve runs the dashboard; it listens on this URL's host and port"},
+	{Name: "base-path", Env: "CPAMI_BASE_PATH", Description: "the path the dashboard is mounted under, such as /dashboard; empty at the root"},
 }
 
 // renamed maps a key cpami no longer accepts to what replaced it, so an old

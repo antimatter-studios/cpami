@@ -43,7 +43,7 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 				Secure:   w.secureCookies || r.TLS != nil,
 				SameSite: http.SameSiteStrictMode,
 			})
-			http.Redirect(rw, r, "/", http.StatusSeeOther)
+			http.Redirect(rw, r, w.base+"/", http.StatusSeeOther)
 		case http.StatusServiceUnavailable:
 			w.loginPage(rw, http.StatusServiceUnavailable, "The gateway could not be reached.")
 		default:
@@ -72,7 +72,7 @@ func (w *Web) logout(rw http.ResponseWriter, r *http.Request) {
 		Secure:   w.secureCookies || r.TLS != nil,
 		SameSite: http.SameSiteStrictMode,
 	})
-	http.Redirect(rw, r, "/login", http.StatusSeeOther)
+	http.Redirect(rw, r, w.base+"/login", http.StatusSeeOther)
 }
 
 // loginPage renders the form, or the plain 401 for a caller that is not a browser.

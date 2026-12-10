@@ -44,7 +44,7 @@
       <tr class="st-{{.Status}}">
         <td><span class="status">{{if eq .Status "ready"}}Ready{{else if eq .Status "closed"}}Closed{{else if eq .Status "signed-out"}}Signed out{{else if eq .Status "waiting"}}Waiting{{else if eq .Status "disabled"}}Disabled{{else}}Not reported{{end}}</span></td>
         <th scope="row">
-          <a class="prov-link" data-focus-key="prov-{{.ID}}" href="/#acct-{{anchor .ID}}">{{provider .ID}}</a>
+          <a class="prov-link" data-focus-key="prov-{{.ID}}" href="{{u "/"}}#acct-{{anchor .ID}}">{{provider .ID}}</a>
           <span class="sub">{{if eq .Kind "api-key"}}API key{{else if eq .Kind "subscription"}}Subscription{{else}}{{.Kind}}{{end}}{{with .Email}}, {{.}}{{end}}</span>
           {{if .RequestsWindow}}<span class="sub">{{.Requests}} requests in {{.RequestsWindow}}</span>{{end}}
         </th>
