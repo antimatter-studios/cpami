@@ -441,6 +441,27 @@ verifiable now.
         (matches its `checksums.txt`), and the zip holds one file,
         `key-model-access.so`, 5,270,024 bytes, `ELF 64-bit LSB shared object,
         x86-64` — the platform the gateway pod runs.
+      - **The policy composes, as the owner put it:** *"why not an allowlist and
+        then a deny list to limit the scope even more? so the allow list restricts
+        the initial scope and then the deny list strips away from the remaining
+        list specific items?"* That is exactly the order the plugins apply:
+        `allowed_models` narrows the set, `denied_models` subtracts from what
+        survived, and if both match, **deny wins**. So the TV can read
+        `allowed_models: ["claude-*", "gpt-5*"]` with
+        `denied_models: ["*opus*", "*-preview"]`, which keeps working when a new
+        cheap model ships. The denylist only removes, though: the fail-closed
+        property still comes from the allowlist being present and strict, because a
+        name matching neither list is governed by the allowlist.
+      - **The realtime/Live caveat does not apply here, and the owner is right:**
+        *"I don't think this is a concern for the tv, which has a request ->
+        transcription -> model -> response model, it's not got a websocket like
+        model."* Every model call in that pipeline is an ordinary HTTP POST that
+        the request interceptor sees, so the `403` covers all of them, and the
+        `alpha/search`/Codex Live/duplex-WS gap is not part of this decision.
+      - **Retried at 23:10, still blocked on the same state:**
+        `GET /v0/management/config` -> `plugins: {"enabled": false, "dir":
+        "plugins", "configs": {}}`, `GET /v0/management/plugin-store` -> 213
+        entries. Nothing has changed since, so no run here applies it.
       - **Why it waits:** it is third-party code loaded into the request path and a
         restart of the gateway all agents use. That is the owner's decision, not a
         scheduled run's.
