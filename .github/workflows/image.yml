@@ -1,0 +1,46 @@
+name: Image
+
+# The published image a pod pulls: ghcr.io/antimatter-studios/cpami. A tag gives
+# the release's version; a push to main gives :edge. The Dockerfile builds the
+# static binary inside the build stage, so the runner needs no Go setup.
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to ghcr.io
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" |
+            docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Build and push
+        run: |
+          set -e
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tag="${GITHUB_REF_NAME#v}"
+            version="$tag"
+          else
+            tag="edge"
+            version="0.0.0-dev"
+          fi
+          date=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          image="ghcr.io/antimatter-studios/cpami:${tag}"
+          docker build -f deploy/Dockerfile \
+            --build-arg VERSION="${version}" \
+            --build-arg COMMIT="${GITHUB_SHA::7}" \
+            --build-arg DATE="${date}" \
+            -t "${image}" .
+          docker push "${image}"
+          docker run --rm --entrypoint /cpami "${image}" --version
+          echo "pushed ${image}"
