@@ -325,6 +325,7 @@
     }
     .setting input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--use); justify-self: start; }
     .settings-msg { margin: .75rem 0 0; font-size: .8125rem; color: var(--mist); }
+    .gateway-version { font-family: var(--figures); letter-spacing: .02em; }
     @media (max-width: 30rem) { .setting { grid-template-columns: 1fr auto; } .setting input { grid-row: 2; } }
     /* The routing line under the Accounts heading: one field, its options and a
        save, at the control height. */
@@ -496,6 +497,7 @@
   <footer>
     <a href="/api/accounts">Accounts as JSON</a>
     <span>CPAMI reads the gateway. It changes a credential only when asked: enable, disable, refresh, delete or sign in. It never writes config, provider keys or a token.</span>
+    <span id="gateway-version" class="gateway-version"></span>
   </footer>
 {{end}}
 
@@ -542,6 +544,17 @@
         offline.hidden = false;
       });
     }
+    // The gateway's version and the newest release, read once: it cannot change
+    // under the page, and it is not part of any swap.
+    fetch('/api/version', { cache: 'no-store', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (v) {
+        var el = document.getElementById('gateway-version');
+        if (!el || !v || !v.version) return;
+        el.textContent = 'gateway ' + v.version + (v.latest && v.latest !== v.version ? ', latest ' + v.latest : ', up to date');
+        if (v.commit) el.title = 'commit ' + v.commit + (v.built ? ', built ' + v.built : '');
+      })
+      .catch(function () {});
     setInterval(function () {
       fetch('/healthz', { cache: 'no-store' }).then(function (r) {
         if (!r.ok) throw new Error('down');

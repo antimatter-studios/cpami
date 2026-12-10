@@ -312,6 +312,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	var body any
 	failure := "fixture failure"
 	switch p := r.URL.Path; {
+	case p == "/v0/management/latest-version":
+		key, status = ManagementKey, st.GatewayStatus
+		body = map[string]any{"latest-version": "v8.1.20"}
 	case strings.HasPrefix(p, "/v0/management/") && isSetting(strings.TrimPrefix(p, "/v0/management/")):
 		name := strings.TrimPrefix(p, "/v0/management/")
 		key, status = ManagementKey, st.GatewayStatus
@@ -391,6 +394,10 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status != 0 {
+		// The gateway names its own build in the headers of every answer.
+		w.Header().Set("X-Cpa-Version", "v8.1.17")
+		w.Header().Set("X-Cpa-Commit", "b2e9927")
+		w.Header().Set("X-Cpa-Build-Date", "2026-12-06T08:24:28Z")
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
 		if st.GatewayBody != nil {
@@ -403,12 +410,20 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/v0/management/api-call" {
 		status, body = s.apiCall(r, st)
 		if status != http.StatusOK {
+			// The gateway names its own build in the headers of every answer.
+			w.Header().Set("X-Cpa-Version", "v8.1.17")
+			w.Header().Set("X-Cpa-Commit", "b2e9927")
+			w.Header().Set("X-Cpa-Build-Date", "2026-12-06T08:24:28Z")
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(status)
 			_ = json.NewEncoder(w).Encode(body)
 			return
 		}
 	}
+	// The gateway names its own build in the headers of every answer.
+	w.Header().Set("X-Cpa-Version", "v8.1.17")
+	w.Header().Set("X-Cpa-Commit", "b2e9927")
+	w.Header().Set("X-Cpa-Build-Date", "2026-12-06T08:24:28Z")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(body)
 }
@@ -443,6 +458,10 @@ func (s *Server) credentialWrite(w http.ResponseWriter, r *http.Request, st Stat
 	s.mu.Unlock()
 
 	reply := func(status int, msg string) {
+		// The gateway names its own build in the headers of every answer.
+		w.Header().Set("X-Cpa-Version", "v8.1.17")
+		w.Header().Set("X-Cpa-Commit", "b2e9927")
+		w.Header().Set("X-Cpa-Build-Date", "2026-12-06T08:24:28Z")
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": msg})
@@ -503,6 +522,10 @@ func (s *Server) credentialWrite(w http.ResponseWriter, r *http.Request, st Stat
 		return
 	}
 	s.state.AuthFiles = files
+	// The gateway names its own build in the headers of every answer.
+	w.Header().Set("X-Cpa-Version", "v8.1.17")
+	w.Header().Set("X-Cpa-Commit", "b2e9927")
+	w.Header().Set("X-Cpa-Build-Date", "2026-12-06T08:24:28Z")
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
 }
