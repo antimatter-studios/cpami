@@ -248,7 +248,20 @@ verifiable now.
       checked).
       **Not done:** a live write (it changes the owner's settings unattended); the
       write is proven on the fixture.
-- [ ] **P3.4** The remaining parity items (#14, #16–#21).
+- [~] **P3.4** The remaining parity items (#14, #16–#21).
+      **#16 blocked:** the gateway has no cooldown reset
+      (`/routing/cooldown/reset` -> `404`, `/cooldowns/clear` -> `404`; the only
+      reset is `/reset-quota`, a plugin quota reset that wants a plugin
+      `auth_index`, and it answers `auth not found` for a credential's).
+      **#17 done (read half):** `GET /api/version` -> `v8.1.17`,
+      `b2e9927`, `2026-12-06T08:24:28Z`, latest `v8.1.20`, from the gateway's
+      own answer headers plus `latest-version`; the footer shows
+      `gateway v8.1.17, latest v8.1.20`. The in-flight count has no route
+      (`/in-flight` -> `404`), and an update button is not a route CPAMI should
+      call.
+      **Remaining:** #14 (the 360 capture note, already written into the history),
+      #18 (provider usage endpoints), #19 (per-account request history),
+      #20 (model rules), #21 (plugins).
 
 ## Rules for each run
 
