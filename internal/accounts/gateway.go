@@ -156,8 +156,10 @@ func (r *Registry) gatewayList(ctx context.Context) ([]Account, error) {
 			Cooldowns      []struct {
 				Scope            string `json:"scope"`
 				Reason           string `json:"reason"`
+				ModelKey         string `json:"model_key"`
 				RetryAt          string `json:"retry_at"`
 				RemainingSeconds int64  `json:"remaining_seconds"`
+				HTTPStatus       int    `json:"http_status"`
 			} `json:"cooldowns"`
 			Quota struct {
 				ObservedAt string            `json:"observed_at"`
@@ -181,6 +183,7 @@ func (r *Registry) gatewayList(ctx context.Context) ([]Account, error) {
 			Disabled:    f.Disabled,
 			BackAt:      stamp(f.NextRetryAfter),
 			cooldownAt:  credentialCooldown(f.Cooldowns),
+			Cooldowns:   cooldownsOf(f.Cooldowns),
 			observedAt:  stamp(f.Quota.ObservedAt),
 			fileName:    f.Name,
 			authIndex:   f.AuthIndex,
@@ -246,14 +249,43 @@ func statusMessageWindow(msg string) string {
 	return strconv.FormatInt(m.LimitWindowMinutes, 10)
 }
 
+// cooldownsOf keeps every cooldown the gateway recorded, with its reason and its
+// time, so a page can say why an account or one of its models is blocked.
+func cooldownsOf(cs []struct {
+	Scope            string `json:"scope"`
+	Reason           string `json:"reason"`
+	ModelKey         string `json:"model_key"`
+	RetryAt          string `json:"retry_at"`
+	RemainingSeconds int64  `json:"remaining_seconds"`
+	HTTPStatus       int    `json:"http_status"`
+}) []Cooldown {
+	var out []Cooldown
+	for _, c := range cs {
+		if c.Scope == "" {
+			continue
+		}
+		out = append(out, Cooldown{
+			Scope:            c.Scope,
+			Reason:           c.Reason,
+			Model:            c.ModelKey,
+			RetryAt:          stamp(c.RetryAt),
+			RemainingSeconds: c.RemainingSeconds,
+			HTTPStatus:       c.HTTPStatus,
+		})
+	}
+	return out
+}
+
 // credentialCooldown returns the gateway's own retry time for the credential,
 // from a credential-scope cooldown that has not expired. A model-scope cooldown
 // blocks one model, not the account, so it is ignored here.
 func credentialCooldown(cs []struct {
 	Scope            string `json:"scope"`
 	Reason           string `json:"reason"`
+	ModelKey         string `json:"model_key"`
 	RetryAt          string `json:"retry_at"`
 	RemainingSeconds int64  `json:"remaining_seconds"`
+	HTTPStatus       int    `json:"http_status"`
 }) string {
 	for _, c := range cs {
 		if c.Scope != "credential" || c.RemainingSeconds <= 0 {

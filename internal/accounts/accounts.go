@@ -117,6 +117,19 @@ type Quota struct {
 	Reason  string    `json:"reason,omitempty"`
 }
 
+// Cooldown is a block the gateway put on a credential, or on one model of it.
+// It is the gateway's own record, not a guess: a credential-scope one is why an
+// account is waiting, and a model-scope one is why one model fails while the
+// rest of the account works.
+type Cooldown struct {
+	Scope            string `json:"scope"`                       // credential | model
+	Reason           string `json:"reason"`                      // quota, rate_limit, ...
+	Model            string `json:"model,omitempty"`             // a model-scope cooldown
+	RetryAt          string `json:"retry_at"`                    // whole-second UTC
+	RemainingSeconds int64  `json:"remaining_seconds,omitempty"` // what the gateway said
+	HTTPStatus       int    `json:"http_status,omitempty"`       // the answer that caused it
+}
+
 // Capacity is a plan account's lane count.
 //
 // CPAMI reserves nothing, so it cannot say how many lanes are free: the caller
@@ -169,19 +182,20 @@ const (
 
 // Account is one credential, whichever backend it came from.
 type Account struct {
-	ID          string    `json:"id"`
-	Provider    string    `json:"provider"`
-	Kind        Kind      `json:"kind"`
-	Source      string    `json:"source"` // gateway
-	Email       string    `json:"email,omitempty"`
-	AccountType string    `json:"account_type,omitempty"`
-	Disabled    bool      `json:"disabled"`
-	Quota       Quota     `json:"quota"`
-	Usable      bool      `json:"usable"`
-	Status      Status    `json:"status"`
-	BackAt      string    `json:"back_at,omitempty"`
-	Capacity    *Capacity `json:"capacity,omitempty"`
-	Warning     string    `json:"warning,omitempty"`
+	ID          string     `json:"id"`
+	Provider    string     `json:"provider"`
+	Kind        Kind       `json:"kind"`
+	Source      string     `json:"source"` // gateway
+	Email       string     `json:"email,omitempty"`
+	AccountType string     `json:"account_type,omitempty"`
+	Disabled    bool       `json:"disabled"`
+	Quota       Quota      `json:"quota"`
+	Usable      bool       `json:"usable"`
+	Status      Status     `json:"status"`
+	BackAt      string     `json:"back_at,omitempty"`
+	Capacity    *Capacity  `json:"capacity,omitempty"`
+	Cooldowns   []Cooldown `json:"cooldowns,omitempty"`
+	Warning     string     `json:"warning,omitempty"`
 
 	// observedAt and lastError feed the flat freshness block (see flat.go). They
 	// are not part of the typed model, so the template never branches on them.

@@ -103,3 +103,27 @@ func TestWindowMinutesFromTheStatusMessage(t *testing.T) {
 		t.Errorf("label = %q, want 7-day window", codex.Quota.Window.Label)
 	}
 }
+
+// Every cooldown the gateway recorded is carried, with its model, its reason and
+// its time, not only the credential-scope one that pins back_at.
+func TestCooldownsAreCarried(t *testing.T) {
+	srv := accountstest.New(t)
+	srv.Set(func(st *accountstest.State) {
+		st.AuthFiles[1]["cooldowns"] = []map[string]any{
+			{"scope": "credential", "reason": "credential_quota", "retry_at": "2026-12-10T07:38:47.5Z", "remaining_seconds": 48490, "http_status": 429},
+			{"scope": "model", "model_key": "gpt-6-luna", "reason": "quota", "retry_at": "2026-12-10T07:38:47Z", "remaining_seconds": 48490, "http_status": 429},
+		}
+	})
+	codex := list(t, newRegistry(srv))["codex:bob@example.com"]
+	if len(codex.Cooldowns) != 2 {
+		t.Fatalf("cooldowns = %+v, want 2", codex.Cooldowns)
+	}
+	c := codex.Cooldowns[0]
+	if c.Scope != "credential" || c.Reason != "credential_quota" || c.RetryAt != "2026-12-10T07:38:47Z" || c.HTTPStatus != 429 {
+		t.Errorf("credential cooldown = %+v", c)
+	}
+	m := codex.Cooldowns[1]
+	if m.Scope != "model" || m.Model != "gpt-6-luna" || m.Reason != "quota" {
+		t.Errorf("model cooldown = %+v", m)
+	}
+}
