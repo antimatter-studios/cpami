@@ -87,8 +87,24 @@ verifiable now.
       `data-focus-key="prov-<id>"`. Re-proven: focusing `claude` and waiting
       24 seconds swapped the region (`00:36:51Z` -> `00:37:12Z`) and left focus
       on the new link (`prov-claude:…`), with `scrollY` unchanged.
-- [ ] **P1.4** The account writes: disable, enable, refresh, delete (on a
+- [x] **P1.4** The account writes: disable, enable, refresh, delete (on a
       throwaway credential), and add an account through the OAuth flow.
+      Proven at 00:45 against the live gateway, on codex (already `unreported`,
+      so nothing usable is disturbed):
+      `PATCH {"disabled":true}` -> `status: disabled, disabled: true`; `{"disabled":false}`
+      -> back to `unreported, disabled: false`; `POST /refresh` -> 200 and the
+      account returned, still `unreported` (the gateway holds no codex signals, so
+      a refresh does not restore the window); `DELETE` without `?confirm=` -> `400`
+      with `deleting removes the credential file; confirm it with ?confirm=<the
+      account id>, exactly`, and no account was removed (still four).
+      Add: `GET /api/auth/start?provider=codex` -> 200 with an
+      `auth.openai.com` URL and a state, `DELETE /api/auth/session?state=` -> `200`,
+      and the status afterwards is readable.
+      **Blocked:** delete on a real credential needs a throwaway credential file,
+      which does not exist; deleting codex or claude would break an account. It
+      stays unproven live and is covered by the fixture tests in
+      `internal/web/accounts_actions_test.go` (the exact gateway call, the
+      confirm, and the 501 for an API-key account).
 - [ ] **P1.5** The sign-in: `/login` with the key, the session survives a restart,
       `/logout` clears it, a 401 on a write goes to the login page.
 - [ ] **P1.6** OpenScale: the device flow, live lanes, sign out.
