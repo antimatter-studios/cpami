@@ -127,3 +127,18 @@ func TestCooldownsAreCarried(t *testing.T) {
 		t.Errorf("model cooldown = %+v", m)
 	}
 }
+
+// The last 10-minute bucket the gateway reports is the account's request count.
+func TestRequestsFromTheLastBucket(t *testing.T) {
+	srv := accountstest.New(t)
+	srv.Set(func(st *accountstest.State) {
+		st.AuthFiles[0]["recent_requests"] = []map[string]any{
+			{"time": "03:20-03:30", "success": 5, "failed": 1},
+			{"time": "03:30-03:40", "success": 8, "failed": 2},
+		}
+	})
+	claude := list(t, newRegistry(srv))["claude:alice@example.com"]
+	if claude.Requests != 10 || claude.RequestsWindow != "03:30-03:40" {
+		t.Errorf("requests = %d in %q, want 10 in 03:30-03:40", claude.Requests, claude.RequestsWindow)
+	}
+}
