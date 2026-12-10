@@ -515,8 +515,8 @@ func TestMask(t *testing.T) {
 		"":                 "",
 		"abc":              "***",
 		"12345678":         "********",
-		"123456789":        "1234*****",
-		"0123456789abcdef": "0123************",
+		"123456789":        "1234****",
+		"0123456789abcdef": "0123****",
 	} {
 		if got := Mask(in); got != want {
 			t.Errorf("Mask(%q) = %q, want %q", in, got, want)
@@ -536,5 +536,23 @@ func TestOldKeyNamesSayTheNewName(t *testing.T) {
 		if err := Validate(old, "x"); err == nil || !strings.Contains(err.Error(), `"`+now+`"`) {
 			t.Errorf("%s: Validate = %v; want it to name %q", old, err, now)
 		}
+	}
+}
+
+// The mask says which key it is, never how long it is: a 64-character key and a
+// 12-character one end in the same four stars.
+func TestMaskNeverSaysTheLength(t *testing.T) {
+	long := strings.Repeat("a", 64)
+	if got := Mask(long); got != "aaaa****" {
+		t.Errorf("Mask(64 chars) = %q, want aaaa****", got)
+	}
+	if got := Mask("SECRET-VALUE"); got != "SECR****" {
+		t.Errorf("Mask(12 chars) = %q, want SECR****", got)
+	}
+	if got := Mask("12345678"); got != "********" {
+		t.Errorf("Mask(8 chars) = %q, want all stars", got)
+	}
+	if got := Mask(""); got != "" {
+		t.Errorf("Mask(empty) = %q, want empty", got)
 	}
 }

@@ -17,6 +17,10 @@ import (
 
 const secretValue = "SECRET-DO-NOT-PRINT"
 
+// maskedSecret is what a secret prints as: four characters and four stars,
+// whatever its length.
+const maskedSecret = "SECR****"
+
 // runConfig runs the CLI with an environment that holds only what the test names,
 // so the developer's real config file and variables never leak in.
 func runConfig(t *testing.T, env map[string]string, args ...string) (code int, stdout, stderr string) {
@@ -159,9 +163,14 @@ func TestConfigLifecycle(t *testing.T) {
 		t.Error("list without --reveal leaked the secret")
 	}
 
-	// get: the raw value, one line, no quotes.
-	if code, out, _ = runConfig(t, env, "config", "get", "management-key", "--config-file", p); code != ExitOK || out != secretValue+"\n" {
+	// get: one line, no quotes, and a secret is masked until --reveal.
+	if code, out, _ = runConfig(t, env, "config", "get", "management-key", "--config-file", p); code != ExitOK || out != maskedSecret+"\n" {
 		t.Errorf("get: exit %d, %q", code, out)
+	}
+	// get takes no --reveal: `config list --reveal` is the only way to print
+	// a secret whole, so a one-key read cannot become a second one.
+	if code, _, _ = runConfig(t, env, "config", "get", "management-key", "--reveal", "--config-file", p); code != ExitUsage {
+		t.Errorf("get --reveal: exit %d, want %d", code, ExitUsage)
 	}
 	if code, out, _ = runConfig(t, env, "config", "get", "dashboard-url", "--config-file", p); code != ExitOK || out != "https://cpami.example\n" {
 		t.Errorf("get dashboard-url: exit %d, %q", code, out)
@@ -433,7 +442,7 @@ func TestConfigShowEveryKey(t *testing.T) {
 		}
 		for _, want := range []string{
 			"config file: " + p,
-			"management-key  SECR" + strings.Repeat("*", len(secretValue)-4),
+			"management-key  SECR****",
 			"gateway-url     https://gw.example",
 			"dashboard-url   http://127.0.0.1:8099 (default)",
 			"CPAMI_DASHBOARD_URL is set and overrides this",

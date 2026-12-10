@@ -102,6 +102,11 @@ func (r *runner) configCmd(args []string) int {
 			fmt.Fprintf(r.err, "unset: %s\n", pos[0])
 			return ExitFail
 		}
+		// A secret is masked here too: `config list --reveal` is the one way to
+		// print it whole, so reading one key back cannot leak it by accident.
+		if k, ok := config.Lookup(pos[0]); ok && k.Secret && !reveal {
+			v = config.Mask(v)
+		}
 		fmt.Fprintln(r.out, v)
 	case "set":
 		if err := f.Set(pos[0], pos[1]); err != nil {
