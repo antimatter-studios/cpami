@@ -484,6 +484,16 @@ verifiable now.
         declares it, CPAMI diffs and promotes it, and the gateway is only ever the
         live side — which is what the owner asked for: *"a system I can edit, but
         one I can set in stone once I'm happy."*
+      - **The v8 config tree, read this run, decides where a filter is written:**
+        `GET /v8/management/config` -> top keys `access`, `api-keys`,
+        `config-version`, `management`, `oauth`, `observability`, `routing`,
+        `server`, with `access.api-keys` holding the same five
+        `name:key` entries the legacy view returns. The legacy
+        `GET /v0/management/config` is the flat view instead: `plugins:
+        {"enabled": false, "dir": "plugins", "configs": {}}` and `api-keys` as a
+        list of five. So the write is `PATCH /v8/management/config` against the
+        **v8 tree** (`access`), and `plugins` is not a top-level key there —
+        which is the one shape still to pin down before writing a policy.
       - **Why it waits:** it is third-party code loaded into the request path and a
         restart of the gateway all agents use. That is the owner's decision, not a
         scheduled run's.
