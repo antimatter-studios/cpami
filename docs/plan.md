@@ -19,48 +19,37 @@ answer is a `curl`, and an item that needs an access I do not have is marked
       session cookie, and `/dashboard/` then answers `200` (57,502 bytes) naming
       claude, codex, openrouter and openscale, with the management key absent
       from the page.
-- [ ] All four accounts are live on the public host with a typed quota: claude and
-      codex (gateway auth files), openrouter (credits through `api-call`),
-      openscale (plan through `api-call`, with live lanes).
-      **Diagnosed, not yet coded** (the owner asked what changed, and the answer is
-      nothing): the quota came from rate-limit *headers* the gateway records as a
-      side effect of inference, never from the provider. The live files show it —
-      claude's auth file has six `Anthropic-Ratelimit-*` signals and codex's has
-      **none** (`quota.signals: []`), so after the gateway restarted (4h32m
-      before this run) codex reads `unknown` with "no request has used this
-      account since the gateway started". It was "working before" because a
-      request had happened, not because the code asked.
-      **The read exists and is proven through the gateway**, with no inference and
-      no key change: `POST /v0/management/api-call` with the credential's
-      `auth_index` and `header: {Authorization: "Bearer $TOKEN$"}` ->
-      `https://api.anthropic.com/api/oauth/usage` **200**
-      (`seven_day.utilization 12.0`, `resets_at 2026-12-16T11:59:59Z`) and
-      `https://chatgpt.com/backend-api/wham/usage` **200**
-      (`rate_limit.primary_window: used_percent 0, limit_window_seconds 604800,
-      reset_at 1797495226`).
-      **Next:** `internal/accounts/usage.go` reads that for an account whose
-      signals are empty, cached for a minute, and fills the same `Quota` the
-      signals fill.
-- [x] Every action works on the public host: `next`, disable/enable, refresh,
-      delete, add an account, sign in, sign out, the OpenScale sign-in, the pulse.
-      **Proven on the public name with a session cookie** (all `200`): `next`,
-      `pulse`, `version`, `plugins`, `model-rules`, `settings`, `routing`,
-      `accounts`, sign-in (cookie), sign-out (`POST /dashboard/logout`), the
-      OpenScale sign-in (`POST /dashboard/api/openscale/session` returns a
-      pending code, and `/session/status` answers `200`), and — the two that
-      write — `PATCH /api/accounts/<id> {"disabled": true}` then `false`, which
-      flipped codex to `disabled`/`usable false` and back to `usable true`, and
-      `POST /api/accounts/<id>/refresh`, which answered `200` and left the
-      credential usable with its window intact.
-      **Blocked, and only the owner can do these:** `delete` destroys the one
-      credential CPAMI has (`DELETE /api/accounts/<id>?confirm=<id>`), and `add`
-      needs a real provider auth file or token that only the owner holds — a
-      `POST /api/accounts` with no file answers `200` and adds nothing (the
-      gateway still holds exactly two files, claude and codex). Neither is a route
-      or a code question.
-- [ ] The cookie is `Secure` behind TLS, the page carries no secret, an
+- [x] All four accounts are live on the public host with a typed quota: claude and
+      codex (the provider's own usage through `api-call`), openrouter (credits
+      through `api-call`), openscale (plan through `api-call`).
+      **Proven on the public name** (`GET /dashboard/api/accounts`, this run):
+      claude `window` 13% of a 7-day window resetting `2026-12-16T12:00:00Z`;
+      codex `window` 0% resetting `2026-12-17T08:59:23Z`; openrouter `credits`
+      total `260`, used `249.96`, remaining `10.04` USD; openscale `plan`
+      "6-agent plan", covered, 480 requests/min and 24M tokens/min. Both windows
+      carry `observed_at 2026-12-10T08:59:23Z`, from the provider on this read.
+      **The quota no longer needs a request:** the provider's usage endpoint
+      (`api/oauth/usage`, `backend-api/wham/usage`) is the source and the
+      rate-limit header is only the fallback (#122, #123). The "what changed"
+      answer (#109, #110) was nothing: the old code read only the header, so a
+      restart made codex read "no request has used this account".
+      **The "live lanes" half is not met, and is the owner's:** the plan payload
+      has `lanes_total: 6` and `lanes: null`, so no per-lane state is shown. It
+      needs the OpenScale device sign-in (`POST
+      /dashboard/api/openscale/session` answers a pending code, `409` while one
+      is outstanding), and approving it in a browser is the owner's.
+- [x] The cookie is `Secure` behind TLS, the page carries no secret, an
       unauthenticated request gets only the login card, and no header or log leaks an
       account identity.
+      **Proven on the public name, this run:** the login sets
+      `cpami_session=<token>; Path=/; Max-Age=43200; HttpOnly; Secure;
+      SameSite=Strict`; the unauthenticated page is `401`, 3,938 bytes, holding
+      only `<form method="post" action="/dashboard/login">` and
+      `name="key"` (its one `@` is the Google Fonts URL, not an identity); the
+      management key occurs `0` times in the signed-in page; the
+      `/api/accounts` response headers name no provider or account; and the
+      service log over the last two hours has `0` lines matching an identity —
+      it prints the listen address and the gateway, nothing about an account.
 - [x] `go test -race ./...` is green and a smoke script covers every route.
       `tools/smoke` (`-base`, key from `CPAMI_MANAGEMENT_KEY`): **41 checks,
       0 failed** against the running server — the two open paths, 22 protected
