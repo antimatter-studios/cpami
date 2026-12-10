@@ -57,7 +57,10 @@ type State struct {
 	GatewayStatus int // 0 means 200; applies to every /v0/management path
 	// RoutingStrategy is what /routing/strategy answers; empty means fill-first.
 	RoutingStrategy string
-	AuthFiles       []map[string]any
+	// Settings is the allowlisted single-field settings; nil means the defaults,
+	// which are the ones the live gateway answers.
+	Settings  map[string]any
+	AuthFiles []map[string]any
 
 	// GatewayBody, when set, is the whole JSON body of a GatewayStatus answer
 	// instead of {"error": "fixture failure"}, so a test can make the gateway echo a
@@ -309,6 +312,33 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	var body any
 	failure := "fixture failure"
 	switch p := r.URL.Path; {
+	case strings.HasPrefix(p, "/v0/management/") && isSetting(strings.TrimPrefix(p, "/v0/management/")):
+		name := strings.TrimPrefix(p, "/v0/management/")
+		key, status = ManagementKey, st.GatewayStatus
+		cur := st.SettingsValue(name)
+		if r.Method == http.MethodGet {
+			body = map[string]any{name: cur}
+		} else if r.Method == http.MethodPut || r.Method == http.MethodPatch {
+			var in struct {
+				Value any `json:"value"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			if in.Value == nil {
+				status = http.StatusBadRequest
+				body = map[string]string{"error": "invalid body"}
+				break
+			}
+			s.mu.Lock()
+			if s.state.Settings == nil {
+				s.state.Settings = map[string]any{}
+			}
+			s.state.Settings[name] = in.Value
+			s.mu.Unlock()
+			body = map[string]any{name: in.Value}
+		} else {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 	case p == "/v0/management/routing/strategy":
 		key, status = ManagementKey, st.GatewayStatus
 		strategy := st.RoutingStrategy
@@ -491,6 +521,46 @@ func firstNonZero(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// isSetting reports whether key is one of the allowlisted settings.
+func isSetting(key string) bool {
+	switch key {
+	case "logging-to-file", "usage-statistics-enabled", "request-log",
+		"request-retry", "max-retry-credentials", "max-retry-interval",
+		"force-model-prefix", "ws-auth":
+		return true
+	}
+	return false
+}
+
+// SettingsValue is the value a setting answers: the state's own, or the default
+// the live gateway has.
+func (s *State) SettingsValue(key string) any {
+	if s.Settings != nil {
+		if v, ok := s.Settings[key]; ok {
+			return v
+		}
+	}
+	switch key {
+	case "logging-to-file", "usage-statistics-enabled", "ws-auth":
+		return true
+	case "request-retry", "max-retry-credentials", "max-retry-interval":
+		return 0 // the gateway answers ints for these
+	}
+	return false // request-log and force-model-prefix are off
+}
+
+// Setting is one allowlisted value the fixture holds, after a write.
+func (s *Server) Setting(key string) any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.Settings != nil {
+		if v, ok := s.state.Settings[key]; ok {
+			return v
+		}
+	}
+	return s.state.SettingsValue(key)
 }
 
 // RoutingStrategy is what the fixture holds for /routing/strategy; empty means
