@@ -118,8 +118,10 @@ func (r *Registry) providerQuota(ctx context.Context, provider, authIndex string
 	r.usageMu.Unlock()
 
 	var out struct {
-		StatusCode int             `json:"status_code"`
-		Body       json.RawMessage `json:"body"`
+		StatusCode int `json:"status_code"`
+		// Body is the provider's answer as a JSON string, so it is decoded
+		// once more rather than treated as JSON in the gateway's own document.
+		Body string `json:"body"`
 	}
 	// $TOKEN$ is the gateway's placeholder: it puts the credential's own token
 	// in the header, so CPAMI never holds it.
@@ -134,7 +136,7 @@ func (r *Registry) providerQuota(ctx context.Context, provider, authIndex string
 
 	quota, ok := Quota{}, false
 	if err == nil && out.StatusCode == http.StatusOK {
-		quota, ok = read(out.Body)
+		quota, ok = read([]byte(out.Body))
 	}
 	r.usageMu.Lock()
 	if r.usage == nil {
