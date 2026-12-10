@@ -20,6 +20,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -181,6 +182,8 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 	// One flag: the flag package takes -version and --version alike. Only
 	// --version is documented, and -V is the short form.
 	secureCookies := fs.Bool("secure-cookies", false, "mark the session cookie Secure, for a deployment behind a TLS proxy (default $CPAMI_SECURE_COOKIES)")
+	tlsCert := fs.String("tls-cert", "", "serve HTTPS with this certificate (default $CPAMI_TLS_CERT)")
+	tlsKey := fs.String("tls-key", "", "the certificate's key (default $CPAMI_TLS_KEY)")
 	showVersion := fs.Bool("version", false, "print the version and exit (cpami --version)")
 	fs.BoolVar(showVersion, "V", false, "the same as --version")
 	if err := fs.Parse(args); err != nil {
@@ -226,10 +229,26 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 		log.Printf("%v; every request except /healthz will be refused", accounts.ErrNoKey)
 	}
 
+	// A certificate and its key make CPAMI terminate TLS itself, so a deployment
+	// can be reached at https:// directly, and the cookie is Secure because
+	// r.TLS is set; a TLS proxy in front instead sets --secure-cookies.
+	certFile, keyFile := *tlsCert, *tlsKey
+	if certFile == "" {
+		certFile = conf("CPAMI_TLS_CERT")
+	}
+	if keyFile == "" {
+		keyFile = conf("CPAMI_TLS_KEY")
+	}
+	if (certFile == "") != (keyFile == "") {
+		fmt.Fprintln(stderr, "cpami: --tls-cert and --tls-key go together")
+		return cli.ExitUsage
+	}
+
 	srv := &http.Server{
 		Addr:              listen,
 		Handler:           webHandler(reg, webSecure),
 		ReadHeaderTimeout: 5 * time.Second,
+		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -241,8 +260,18 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 		_ = srv.Shutdown(shutdown)
 	}()
 
-	log.Printf("cpami listening on %s (gateway=%s)", listen, reg.GatewayURL)
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	scheme := "http"
+	if certFile != "" {
+		scheme = "https"
+	}
+	log.Printf("cpami listening on %s://%s (gateway=%s)", scheme, listen, reg.GatewayURL)
+	var serveErr error
+	if certFile != "" {
+		serveErr = srv.ListenAndServeTLS(certFile, keyFile)
+	} else {
+		serveErr = srv.ListenAndServe()
+	}
+	if err := serveErr; err != nil && err != http.ErrServerClosed {
 		log.Print(err)
 		return cli.ExitFail
 	}

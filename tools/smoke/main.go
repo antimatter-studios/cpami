@@ -26,6 +26,7 @@ import (
 
 func main() {
 	base := flag.String("base", "http://127.0.0.1:8099", "the CPAMI base URL")
+	insecure := flag.Bool("insecure", false, "skip certificate verification, for a self-signed deployment")
 	flag.Parse()
 	key := strings.TrimSpace(os.Getenv("CPAMI_MANAGEMENT_KEY"))
 	if key == "" {
@@ -37,7 +38,7 @@ func main() {
 		os.Exit(2)
 	}
 
-	s := &smoke{base: strings.TrimRight(*base, "/"), key: key, fails: 0}
+	s := &smoke{base: strings.TrimRight(*base, "/"), key: key, insecure: *insecure}
 	s.run()
 	fmt.Printf("\n%d checks, %d failed\n", s.checks, s.fails)
 	if s.fails > 0 {
@@ -46,11 +47,22 @@ func main() {
 }
 
 type smoke struct {
-	base   string
-	key    string
-	checks int
-	fails  int
-	client *http.Client
+	base     string
+	key      string
+	insecure bool
+	checks   int
+	fails    int
+	client   *http.Client
+}
+
+// transport is the client's transport: a self-signed deployment is checked with
+// -insecure, which is why the flag exists rather than a silent skip.
+func (s *smoke) transport() *http.Transport {
+	t := &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
+	if s.insecure {
+		t.TLSClientConfig.InsecureSkipVerify = true //nolint:gosec // the flag is explicit
+	}
+	return t
 }
 
 func (s *smoke) run() {
@@ -82,7 +94,7 @@ func (s *smoke) run() {
 
 	// Log in with the key and keep the cookie.
 	jar, _ := cookiejar.New(nil)
-	s.client = &http.Client{Jar: jar, Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
+	s.client = &http.Client{Jar: jar, Timeout: 30 * time.Second, Transport: s.transport()}
 	rec := s.do("POST", "/login", "", "application/x-www-form-urlencoded", "key="+url.QueryEscape(s.key))
 	s.expect("POST /login with the key", rec.StatusCode, 200, 303)
 	if len(jar.Cookies(mustURL(s.base))) == 0 {
@@ -229,7 +241,7 @@ func (s *smoke) do(method, path, _, contentType, body string) *http.Response {
 func (s *smoke) send(req *http.Request) *http.Response {
 	client := s.client
 	if client == nil {
-		client = &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12}}}
+		client = &http.Client{Timeout: 30 * time.Second, Transport: s.transport()}
 	}
 	resp, err := client.Do(req)
 	if err != nil {

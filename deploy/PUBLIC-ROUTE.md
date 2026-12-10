@@ -56,6 +56,28 @@ location /dashboard/ {
 }
 ```
 
+## Option D — CPAMI terminates TLS itself, no proxy at all
+
+If a certificate can be issued for the host, CPAMI can serve HTTPS directly and
+a DNS record points the host at it:
+
+```sh
+cpami serve \
+  --dashboard-url https://0.0.0.0:8443 \
+  --tls-cert /etc/cpami/tls.crt \
+  --tls-key  /etc/cpami/tls.key
+```
+
+- `--tls-cert`/`--tls-key` (or `CPAMI_TLS_CERT`/`CPAMI_TLS_KEY`) make the
+  listener TLS 1.2 or later, and the log says `https://` rather than `http://`.
+- **The cookie is `Secure` by itself**, because `r.TLS` is set; there is no need
+  for `CPAMI_SECURE_COOKIES` in this shape.
+- Only one of the two is refused with `--tls-cert and --tls-key go together`.
+- Verified with a self-signed certificate: `healthz` `200`, `/` `401`, the
+  `Set-Cookie` line carries `Secure`, and `tools/smoke -insecure` is **41
+  checks, 0 failed**. `-insecure` exists because the smoke client otherwise
+  rejects a self-signed certificate.
+
 ## Option C — no public route, a tunnel only
 
 If the public host stays the gateway's alone, CPAMI is still usable locally and

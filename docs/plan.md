@@ -61,6 +61,13 @@ refuses SSH with both keys in `~/.ssh`.
       (`ssh -R 8099`) or a CPAMI container, with TLS and the same cookie domain.
       **Prepared, not applied:** both proxy snippets and the tunnel fallback are in
       `deploy/PUBLIC-ROUTE.md`.
+      **A second path was built instead of waiting:** `serve --tls-cert`/
+      `--tls-key` (or `CPAMI_TLS_CERT`/`CPAMI_TLS_KEY`) terminates TLS in
+      CPAMI itself, so a host with a certificate needs no proxy. Proven with a
+      self-signed certificate: `https` in the log, `healthz 200`, `/ 401`, the
+      cookie `Secure` by itself (no `CPAMI_SECURE_COOKIES`), and
+      `tools/smoke -insecure` -> **41 checks, 0 failed**. `-insecure` was added
+      to the smoke for exactly that case.
 - [ ] **P0.4** Once routed: `curl -si https://…/dashboard` returns `401` and the
       sign-in card, and `curl -si https://…/healthz` returns `200`.
       **Checked at 05:35 and still 404, at the route level:** `tools/smoke`
