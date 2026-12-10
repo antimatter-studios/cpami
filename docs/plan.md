@@ -71,6 +71,12 @@ refuses SSH with both keys in `~/.ssh`.
       `Host(ai.homelab…) && PathPrefix(/dashboard)` route shadows only that path
       while the gateway keeps `/v0/*` on the same host. It needs an image, which
       `.github/workflows/image.yml` now pushes to `ghcr.io/antimatter-studios/cpami`.
+      **The pod shape is proven:** `deploy/cpami.yaml` now names
+      `ghcr.io/antimatter-studios/cpami:edge`, passes `--secure-cookies`, and
+      mounts a `ca-certificates` ConfigMap at `/etc/ssl/certs`. Built and run
+      here with the real gateway: `healthz 200`, `/ 401`, the cookie `Secure`,
+      and `tools/smoke` **41 checks, 0 failed** — the container reads
+      `https://ai.homelab…` with the mounted CA.
       **The route is now exact for `antimatter-vps`:** `deploy/VPS-ROUTE.md`
       has a `Cpami` component with an `IngressRoute`
       `Host(ai.homelab…) && PathPrefix(/dashboard)` plus a `stripPrefix`
