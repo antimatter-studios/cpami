@@ -625,3 +625,22 @@ func TestSecurityHeaders(t *testing.T) {
 		t.Errorf("HEAD /login = %d, want 200", rec.Code)
 	}
 }
+
+// The Accounts page shows the cooldowns the gateway recorded: which model or the
+// credential, why, and until when.
+func TestPageShowsCooldowns(t *testing.T) {
+	reg, srv := fixtureRegistry(t)
+	srv.Set(func(st *accountstest.State) {
+		st.AuthFiles[1]["cooldowns"] = []map[string]any{
+			{"scope": "credential", "reason": "credential_quota", "retry_at": "2026-12-10T07:38:47.5Z", "remaining_seconds": 48490, "http_status": 429},
+			{"scope": "model", "model_key": "gpt-6-luna", "reason": "quota", "retry_at": "2026-12-10T07:38:47Z", "remaining_seconds": 48490, "http_status": 429},
+		}
+	})
+	h := New(reg)
+	body := get(h, "/accounts").Body.String()
+	for _, want := range []string{"gpt-6-luna", "quota", "until 2026-12-10T07:38:47Z", "credential_quota"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page does not show %q", want)
+		}
+	}
+}

@@ -302,6 +302,11 @@
     .dash-table .when { display: block; font-weight: 600; color: var(--c); }
     .dash-table .when.plain { color: var(--paper); }
     .dash-table .warn { margin: .375rem 0 0; }
+    /* The cooldowns the gateway recorded: which model or the credential, why,
+       and until when. They sit under the warning, never instead of it. */
+    .cooldowns { margin: .375rem 0 0; padding: 0; list-style: none; font-size: .8125rem; color: var(--mist); }
+    .cooldowns li { margin: .125rem 0; overflow-wrap: anywhere; }
+    .cooldowns b { font-weight: 600; color: var(--paper); }
     .dash-table .quiet { color: var(--mist); }
     .page-head, .head-text { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 2rem; }
     .page-head { margin-bottom: 1.5rem; }

@@ -195,7 +195,15 @@ verifiable now.
 
 ## Phase 3 — a full replacement for the gateway panel
 
-- [ ] **P3.1** Cooldowns and failure reasons on every account (#15).
+- [x] **P3.1** Cooldowns and failure reasons on every account (#15).
+      Done at 02:20: `Account.Cooldowns` carries every entry the gateway
+      recorded (scope, reason, model, retry_at, remaining_seconds,
+      http_status), and the Accounts table lists them under the warning
+      (`gpt-6-luna quota, until 2026-12-10T07:38:47Z, 48490s left`). The
+      credential-scope one still drives `waiting`/`back_at`.
+      **Live proof blocked:** the gateway reports no cooldowns today
+      (`claude []`, `codex []`), so the fixture and its tests are the proof until
+      a real cooldown happens.
 - [ ] **P3.2** Routing panel with ETag (#9), priority and weight (#10).
 - [ ] **P3.3** The allowlisted settings panel (#11).
 - [ ] **P3.4** The remaining parity items (#14, #16–#21).

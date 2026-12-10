@@ -76,6 +76,9 @@
         {{else if .BackAt}}<span class="when">{{.BackAt}}</span>
         {{else}}<span class="quiet">Not reported</span>{{end}}
         {{if ne .Status "ready"}}{{with .Warning}}<p class="warn">{{.}}</p>{{end}}{{end}}
+        {{with .Cooldowns}}<ul class="cooldowns" aria-label="Cooldowns">
+          {{range .}}<li><b>{{if .Model}}{{.Model}}{{else}}{{.Scope}}{{end}}</b> {{.Reason}}{{with .RetryAt}}, until {{.}}{{end}}{{if .RemainingSeconds}}, {{.RemainingSeconds}}s left{{end}}</li>{{end}}
+        </ul>{{end}}
         </td>
         <td class="c-manage">
         {{if .Managed}}
