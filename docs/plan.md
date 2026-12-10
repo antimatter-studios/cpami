@@ -163,13 +163,31 @@ verifiable now.
       (the key planted in a `PATCH` body and in the account path) and
       `/tmp/cpami-dev.log`. The public host cannot be re-checked until P0.1 is
       unblocked; this is the local server the tunnel exposes.
-- [ ] **P2.4** No account identity in an unauthenticated response: no email, no
+- [x] **P2.4** No account identity in an unauthenticated response: no email, no
       provider count, no quota figure.
-- [ ] **P2.5** `X-Forwarded-For` is not trusted; the gate uses only the socket.
+      Proven at 01:41: `/`, `/accounts`, `/login`, both fragments, five API
+      routes and a 401 body carry **0** email-shaped strings, **0** provider
+      names and **0** quota words. (A first pass counted `@media` and `%` in the
+      CSS as hits; the scan is now an email regex and the real words.)
+- [x] **P2.5** `X-Forwarded-For` is not trusted; the gate uses only the socket.
+      Proven at 01:41: `GET /api/accounts` with `X-Forwarded-For: 127.0.0.1` and
+      `X-Real-IP: 127.0.0.1` -> `401`; the headers cannot claim loopback.
 - [ ] **P2.6** The login has a rate limit, and a wrong key costs no gateway call.
+      **Finding at 01:41:** 20 wrong-key logins answered `401` in **0 seconds**,
+      with no delay and no `429`. A wrong key costs no gateway call (the gate
+      refuses it before asking), but there is no limiter. To implement: a small
+      per-IP token bucket on `POST /login` (e.g. 10 a minute, then `429` with
+      `Retry-After`), and a test.
 - [ ] **P2.7** Security headers on every page: `Content-Security-Policy`,
       `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`.
-- [ ] **P2.8** No open redirect on `/login`, and no key in a URL.
+      **Finding at 01:41:** only `X-Content-Type-Options: nosniff` is sent; there
+      is no CSP, no `X-Frame-Options` and no `Referrer-Policy`. To implement:
+      one middleware that sets all four (a CSP that allows the two font hosts and
+      nothing else), a check with `curl -I`, and a test.
+- [x] **P2.8** No open redirect on `/login`, and no key in a URL.
+      Proven at 01:41: `GET /login?next=https://evil.example` -> `200` with the
+      form, and no `Location`; the `next` parameter is not used at all. A key in a
+      URL is not read anywhere (P2.3's path test).
 
 ## Phase 3 — a full replacement for the gateway panel
 
