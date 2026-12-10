@@ -172,12 +172,12 @@ verifiable now.
 - [x] **P2.5** `X-Forwarded-For` is not trusted; the gate uses only the socket.
       Proven at 01:41: `GET /api/accounts` with `X-Forwarded-For: 127.0.0.1` and
       `X-Real-IP: 127.0.0.1` -> `401`; the headers cannot claim loopback.
-- [ ] **P2.6** The login has a rate limit, and a wrong key costs no gateway call.
-      **Finding at 01:41:** 20 wrong-key logins answered `401` in **0 seconds**,
-      with no delay and no `429`. A wrong key costs no gateway call (the gate
-      refuses it before asking), but there is no limiter. To implement: a small
-      per-IP token bucket on `POST /login` (e.g. 10 a minute, then `429` with
-      `Retry-After`), and a test.
+- [x] **P2.6** The login has a rate limit, and a wrong key costs no gateway call.
+      Found at 01:41 (20 attempts in 0s, no 429) and fixed at 01:52: a per-caller
+      bucket of 10 a minute keyed on the socket address, never
+      `X-Forwarded-For`. Proven on a second server: `401` ten times, then
+      `429` with `Retry-After: 60`; another caller is unaffected; the window
+      frees after a minute; a wrong key never asks the gateway.
 - [ ] **P2.7** Security headers on every page: `Content-Security-Policy`,
       `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`.
       **Finding at 01:41:** only `X-Content-Type-Options: nosniff` is sent; there

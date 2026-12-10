@@ -250,3 +250,59 @@ func TestCookieWithoutAConfiguredKey(t *testing.T) {
 		t.Errorf("no key configured: %d, want 401", rec.Code)
 	}
 }
+
+// The login form has a per-caller budget: past it the answer is 429 with a
+// Retry-After, and another caller is unaffected.
+func TestLoginIsRateLimited(t *testing.T) {
+	reg, srv := fixtureRegistry(t)
+	h := New(reg)
+	wrong := func(ip string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader("key=wrong"))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.RemoteAddr = ip + ":50000"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	for i := 0; i < loginLimit; i++ {
+		if rec := wrong("192.0.2.9"); rec.Code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d: %d, want 401", i+1, rec.Code)
+		}
+	}
+	rec := wrong("192.0.2.9")
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("past the budget: %d, want 429", rec.Code)
+	}
+	if rec.Header().Get("Retry-After") == "" {
+		t.Error("429 must say Retry-After")
+	}
+	// Another caller has its own budget.
+	if rec := wrong("198.51.100.7"); rec.Code != http.StatusUnauthorized {
+		t.Errorf("another caller: %d, want 401", rec.Code)
+	}
+	// The limiter never asks the gateway for a wrong key.
+	if reqs := srv.Requests(); len(reqs) != 0 {
+		t.Errorf("a wrong key called the gateway: %v", reqs)
+	}
+}
+
+// The limiter frees its window: ten attempts then a wait then one more.
+func TestLimiterWindow(t *testing.T) {
+	l := newLimiter(2, time.Minute)
+	at := time.Unix(1000, 0)
+	l.now = func() time.Time { return at }
+	if ok, _ := l.allow("a"); !ok {
+		t.Fatal("first must pass")
+	}
+	if ok, _ := l.allow("a"); !ok {
+		t.Fatal("second must pass")
+	}
+	ok, wait := l.allow("a")
+	if ok || wait <= 0 || wait > time.Minute {
+		t.Errorf("third = %v %v, want a refusal with a wait inside a minute", ok, wait)
+	}
+	at = at.Add(time.Minute + time.Second)
+	if ok, _ := l.allow("a"); !ok {
+		t.Error("after the window the caller must pass again")
+	}
+}

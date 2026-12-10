@@ -19,6 +19,13 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		w.loginPage(rw, http.StatusOK, "")
 	case http.MethodPost:
+		// A caller cannot use the form as a free request pump: past the budget
+		// it waits, and the answer says for how long.
+		if ok, wait := w.limit.allow(caller(r)); !ok {
+			rw.Header().Set("Retry-After", retryAfter(wait))
+			w.loginPage(rw, http.StatusTooManyRequests, "Too many attempts. Wait a moment and try again.")
+			return
+		}
 		if err := r.ParseForm(); err != nil {
 			w.loginPage(rw, http.StatusBadRequest, "The form could not be read.")
 			return
