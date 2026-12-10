@@ -312,6 +312,14 @@
     .page-head { margin-bottom: 1.5rem; }
     .head-text { flex: 1 1 30rem; }
     .dash-table .c-manage { width: clamp(13.5rem, 21vw, 17rem); }
+    /* The routing line under the Accounts heading: one field, its options and a
+       save, at the control height. */
+    .routing-line { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; margin: .625rem 0 0; font-size: .875rem; color: var(--mist); }
+    .routing-select {
+      min-height: 2rem; padding: .3125rem .625rem; font: 400 .875rem/1.3 var(--text);
+      color: var(--paper); background: var(--night); border: 1px solid var(--muted); border-radius: .2rem;
+    }
+    .routing-msg { font-size: .8125rem; color: var(--mist); }
     .page-head h1 { font-size: clamp(2rem, 4vw, 2.75rem); max-width: none; }
     .page-head p { color: var(--mist); }
 
@@ -677,6 +685,21 @@
         strip._hold = setTimeout(function () { say(strip, ''); openRow(strip, false); }, 15000);
       });
     }
+    // The routing control: one field, saved on its own, and the page refreshes
+    // so the answer is the gateway's, not the value the browser sent.
+    function saveRouting(btn) {
+      var line = btn.closest('.routing-line');
+      var sel = line.querySelector('select');
+      var msg = line.querySelector('.routing-msg');
+      btn.disabled = true;
+      msg.textContent = 'Saving…';
+      call('PATCH', '/api/routing', { strategy: sel.value }).then(function (j) {
+        msg.textContent = 'Routing is ' + j.strategy + '.';
+        window.cpamiRefresh();
+      }).catch(function (e) {
+        msg.textContent = e.message;
+      }).then(function () { btn.disabled = false; });
+    }
     function manage(strip, act) {
       var id = encodeURIComponent(strip.dataset.id), url = '/api/accounts/' + id;
       say(strip, '');
@@ -733,6 +756,7 @@
       var strip = btn.closest('.manage');
       if (strip) { manage(strip, act); return; }
       if (act === 'add-open') { addToggle(document.getElementById('add-account').hidden); return; }
+      if (act === 'routing-save') { saveRouting(btn); return; }
       var box = btn.closest('.auth');
       if (act === 'add-cancel') addCancel(box);
       else if (act === 'add-close') { addCancel(box); addToggle(false); }

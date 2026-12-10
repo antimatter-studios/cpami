@@ -68,3 +68,23 @@ func patchJSON(t *testing.T, h http.Handler, path, body string) *httptest.Respon
 	h.ServeHTTP(rec, req)
 	return rec
 }
+
+// The Accounts page carries the routing control: the three strategies, the
+// current one selected, and a save.
+func TestPageShowsTheRoutingControl(t *testing.T) {
+	reg, _ := fixtureRegistry(t)
+	h := New(reg)
+	body := get(h, "/accounts").Body.String()
+	if !strings.Contains(body, `<select class="routing-select"`) || !strings.Contains(body, `data-do="routing-save"`) {
+		t.Fatalf("the page has no routing control")
+	}
+	for _, want := range []string{`value="fill-first" selected`, `value="round-robin"`, `value="weighted-round-robin"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the control does not carry %s", want)
+		}
+	}
+	// The dashboard does not carry it: the Accounts page is the management surface.
+	if body := get(h, "/").Body.String(); strings.Contains(body, `<select class="routing-select"`) {
+		t.Error("the dashboard must not carry the routing control")
+	}
+}

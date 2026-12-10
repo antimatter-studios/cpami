@@ -204,7 +204,15 @@ verifiable now.
       **Live proof blocked:** the gateway reports no cooldowns today
       (`claude []`, `codex []`), so the fixture and its tests are the proof until
       a real cooldown happens.
-- [~] **P3.2** Routing panel with ETag (#9), priority and weight (#10).
+- [x] **P3.2** Routing panel with ETag (#9), priority and weight (#10).
+      The strategy is done end to end: `GET|PATCH /api/routing` (#69), and the
+      Accounts page control (a select with the three values + Save, reading the
+      live `fill-first`). The rest is recorded as unavailable:
+      ETag is not on this route (it belongs to the config panel, #11); session
+      affinity and failover have no route (`/session-affinity` -> `404`);
+      priority and weight are not in the credential list, so #10 is blocked on
+      finding where the gateway keeps them.
+      A live save is not made: changing the owner's routing unattended is unsafe.
       **Strategy: API done, UI not.** `GET /v0/management/routing/strategy` ->
       `{"strategy":"fill-first"}` (live), and `PUT|PATCH` with
       `{"value": …}` for one of `fill-first`, `round-robin`,
