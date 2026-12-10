@@ -31,7 +31,9 @@ type Filter struct {
 // Verdict is the answer, with the reason a person can read.
 type Verdict struct {
 	Allowed bool
-	// Rule is what decided it: "allow", "deny", or "not in the allow list".
+	// Rule is what decided it: "allow", "deny", or "unlisted", which is a model
+	// the allow list never named. The third one has to be its own value: when it
+	// shared "allow", a denied model printed "is allowed by".
 	Rule string
 	// Pattern is the entry that matched, so a page can show which line did it.
 	Pattern string
@@ -72,7 +74,7 @@ func Check(f Filter, requested, resolved string) Verdict {
 			return Verdict{Allowed: true, Rule: "allow", Pattern: pattern, Model: m}
 		}
 	}
-	return Verdict{Allowed: false, Rule: "allow", Pattern: "", Model: resolved}
+	return Verdict{Allowed: false, Rule: "unlisted", Pattern: "", Model: resolved}
 }
 
 // matches reports the first entry that matches name, and whether one did. `*`
