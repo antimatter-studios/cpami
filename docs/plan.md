@@ -204,7 +204,24 @@ verifiable now.
       **Live proof blocked:** the gateway reports no cooldowns today
       (`claude []`, `codex []`), so the fixture and its tests are the proof until
       a real cooldown happens.
-- [ ] **P3.2** Routing panel with ETag (#9), priority and weight (#10).
+- [~] **P3.2** Routing panel with ETag (#9), priority and weight (#10).
+      **Strategy: API done, UI not.** `GET /v0/management/routing/strategy` ->
+      `{"strategy":"fill-first"}` (live), and `PUT|PATCH` with
+      `{"value": …}` for one of `fill-first`, `round-robin`,
+      `weighted-round-robin`. CPAMI's `GET|PATCH /api/routing` is typed, refuses
+      an unknown name before any call (`502`), and answers `405` with `Allow`.
+      The write is proven on the fixture and **not on the live gateway**, because
+      changing the owner's routing unattended is not safe.
+      **ETag:** not on this route; a single field, so the conditional write
+      belongs to the config panel (#11).
+      **Session affinity and failover:** the gateway has no route
+      (`/v0/management/session-affinity` -> `404`), so that half of #9 is
+      **blocked** on a gateway change.
+      **Priority and weight (#10):** the live credential list carries neither
+      (`auth-files` has no `priority`/`weight`), so it is **blocked** on finding
+      where the gateway keeps them (`internal/credentialweight` exists, but no
+      management route exposes it).
+      Remaining: a select + save in the Accounts head.
 - [ ] **P3.3** The allowlisted settings panel (#11).
 - [ ] **P3.4** The remaining parity items (#14, #16–#21).
 
