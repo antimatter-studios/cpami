@@ -49,7 +49,12 @@ refuses SSH with both keys in `~/.ssh`.
       **The handoff is exact** (`deploy/PUBLIC-ROUTE.md`): a Caddy site block or
       an nginx `location`, the prefix stripped, `CPAMI_SECURE_COOKIES=1`, and the
       four verification commands with their expected answers.
-      **Blocked at 01:17**, retried each run (last at 05:20):
+      **Blocked at 01:17**, retried each run (last at 06:55).
+      **Neither machine can reach the VPS**, not just this Mac: from the
+      homelab, `ssh chris@158.220.100.6` -> `Permission denied
+      (publickey,password)` and `exit 255`, and the same for
+      `213.136.70.151` and `167.86.110.116`. So the route is applied by the
+      owner from wherever they hold a key, and no run here can:
       `GET https://ai.homelab.antimatter-studios.com/dashboard` -> `404`,
       `ssh chris@158.220.100.6` -> `Permission denied (publickey,password)`,
       `ssh chris@213.136.70.151` -> the same.
@@ -309,6 +314,10 @@ verifiable now.
 ## Rules for each run
 
 - Take the first unchecked item, in order, and do it.
+- While Phase 0 is blocked (a `404` on `/dashboard` and no SSH), a run retries
+  the two commands, reports, and **does not commit a repeat**: a new commit is
+  only for new evidence or new work. That keeps the history honest instead of
+  one "still blocked" commit every 15 minutes.
 - A public claim is a `curl` in the same run; never say "should work".
 - An item that needs access I do not have is marked **blocked** with the exact
   command tried and its answer, then the next item is taken.
