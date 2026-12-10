@@ -267,8 +267,12 @@ verifiable now.
       `recent_requests` bucket, shown under the provider name
       (`0 requests in 12:10-12:20` live; a fixture with two buckets takes the
       newest, not the sum).
-      **Remaining:** #14 (done in the history), #20 (model rules),
-      #21 (plugins).
+      **#20 done (provider level):** `GET /api/model-rules` from
+      `oauth-excluded-models` -> live `claude 16 excluded`, `codex 15 excluded`,
+      shown beside the settings when the panel loads. A per-credential rule and the
+      aliases in use do not exist on this gateway (`model-rules` -> `404`,
+      `oauth-model-alias` -> `null`).
+      **Remaining:** #21 (plugins).
 
 ## Rules for each run
 

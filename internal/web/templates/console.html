@@ -325,6 +325,8 @@
     }
     .setting input[type="checkbox"] { width: 1rem; height: 1rem; accent-color: var(--use); justify-self: start; }
     .settings-msg { margin: .75rem 0 0; font-size: .8125rem; color: var(--mist); }
+    .model-rules { margin-top: 1.25rem; }
+    .model-rules-rows { margin: .375rem 0 0; font-size: .875rem; color: var(--mist); }
     .gateway-version { font-family: var(--figures); letter-spacing: .02em; }
     @media (max-width: 30rem) { .setting { grid-template-columns: 1fr auto; } .setting input { grid-row: 2; } }
     /* The routing line under the Accounts heading: one field, its options and a
@@ -714,6 +716,21 @@
     }
     // The settings panel: loaded on demand, one row per field, saved one at a
     // time. It is not part of any swapped region, so an open panel survives.
+    // The excluded models are read-only: the provider-level restriction the
+    // gateway reports, shown beside the settings.
+    function loadModelRules(box) {
+      call('GET', '/api/model-rules').then(function (j) {
+        var wrap = box.querySelector('.model-rules');
+        var rows = box.querySelector('.model-rules-rows');
+        var keys = Object.keys(j.excluded || {}).sort();
+        if (!keys.length) { wrap.hidden = true; return; }
+        rows.textContent = keys.map(function (k) {
+          var n = j.excluded[k].length;
+          return k + ' ' + n + (n === 1 ? ' model' : ' models');
+        }).join(' · ');
+        wrap.hidden = false;
+      }).catch(function () {});
+    }
     function loadSettings(box) {
       var rows = box.querySelector('.settings-rows');
       var msg = box.querySelector('.settings-msg');
@@ -829,7 +846,12 @@
       if (strip) { manage(strip, act); return; }
       if (act === 'add-open') { addToggle(document.getElementById('add-account').hidden); return; }
       if (act === 'routing-save') { saveRouting(btn); return; }
-      if (act === 'settings-load') { loadSettings(btn.closest('.settings')); return; }
+      if (act === 'settings-load') {
+        var panel = btn.closest('.settings');
+        loadSettings(panel);
+        loadModelRules(panel);
+        return;
+      }
       if (act === 'setting-save') { saveSetting(btn); return; }
       var box = btn.closest('.auth');
       if (act === 'add-cancel') addCancel(box);

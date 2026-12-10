@@ -312,6 +312,9 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	var body any
 	failure := "fixture failure"
 	switch p := r.URL.Path; {
+	case p == "/v0/management/oauth-excluded-models":
+		key, status = ManagementKey, st.GatewayStatus
+		body = map[string]any{"oauth-excluded-models": map[string][]string{"claude": {"claude-fable-5", "claude-sonnet-5"}}}
 	case p == "/v0/management/latest-version":
 		key, status = ManagementKey, st.GatewayStatus
 		body = map[string]any{"latest-version": "v8.1.20"}
