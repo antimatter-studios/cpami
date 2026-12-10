@@ -116,9 +116,26 @@ verifiable now.
       login form. The browser redirect on 401 is the page's own `call` helper
       (`location.assign('/login')`), covered by `TestNothingIsExempt` and the
       page as it was in P1.3.
-- [ ] **P1.6** OpenScale: the device flow, live lanes, sign out.
-- [ ] **P1.7** The pulse: `/api/pulse` answers, the number moves, a failed poll
+- [x] **P1.6** OpenScale: the device flow, live lanes, sign out.
+      Proven at 01:15: `GET /api/openscale/session` -> `{"state":"signed-in"}`,
+      and `/api/accounts` carries
+      `"capacity":{"lanes_total":6,"concurrency":{"known":true,"in_use":2,"source":"provider"}}`
+      with `limits: {"requests_per_minute":480,"tokens_per_minute":24000000}`.
+      The device flow itself was approved in the browser earlier, and the token
+      lives at `~/.config/cpami/openscale.json` (0600).
+      **Sign out is blocked for an unattended run:** `DELETE
+      /api/openscale/session` would drop the approval, and restoring it needs the
+      owner's browser. The route and the panel button are covered by
+      `internal/web/openscale_test.go` against the fixture instead.
+- [x] **P1.7** The pulse: `/api/pulse` answers, the number moves, a failed poll
       keeps the last drawing.
+      Proven at 01:16: `/api/pulse` -> `requests: 122`, `buckets: 12`, and its
+      `as_of` tracks the read. The number moves across runs (148 at 00:30, 122 at
+      01:16) as the 12 buckets roll, not within a minute, because the source is
+      the gateway's 10-minute buckets and nothing was inferring during the check.
+      A failed poll: with `*/api/pulse*` blocked in DevTools, the sparkline keeps
+      its 127-character path, the figure stays `122`, and `#pulse` gains
+      `stale: true` with the title `…poll failed, so this is the last reading.`
 
 ## Phase 2 — security, before it is public
 
