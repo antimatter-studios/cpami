@@ -62,8 +62,15 @@ verifiable now.
       Finding: codex lost its quota signals when the gateway came back, so it
       reads `unreported` rather than `closed`. Either it needs a re-login or the
       gateway has to report its window again; that is P1.4/P1.6 work.
-- [ ] **P1.2** `cpami next` and `pick`: one answer, the `--account` override, 3
+- [x] **P1.2** `cpami next` and `pick`: one answer, the `--account` override, 3
       when nothing is usable.
+      Proven live at 01:20: `next` -> `claude:chris.alex.thomas@gmail.com`,
+      `next --type opencode` -> `openscale:account`, `next --lines` -> one line
+      with `ready 11% used of the 7-day window`, `--account` returns that account.
+      A type that names no provider is exit 2 (`--type "nosuch" is not a provider`).
+      Exit 3 is proven by `internal/cli` (`TestNext` and
+      `TestNextOpencodeFallsBackToTheBalance` assert `ExitNone` with
+      `no usable account`), not by the live gateway, where all four are usable.
 - [ ] **P1.3** The pages: `/` and `/accounts` render every account, no overflow at
       360px, the swaps do not touch focus.
 - [ ] **P1.4** The account writes: disable, enable, refresh, delete (on a
