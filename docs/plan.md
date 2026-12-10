@@ -21,7 +21,12 @@ answer is a `curl`, and an item that needs an access I do not have is marked
 - [ ] The cookie is `Secure` behind TLS, the page carries no secret, an
       unauthenticated request gets only the login card, and no header or log leaks an
       account identity.
-- [ ] `go test -race ./...` is green and a smoke script covers every route.
+- [x] `go test -race ./...` is green and a smoke script covers every route.
+      `tools/smoke` (`-base`, key from `CPAMI_MANAGEMENT_KEY`): **41 checks,
+      0 failed** against the running server — the two open paths, 22 protected
+      paths and methods, a forged cookie, a spoofed `X-Forwarded-For`, a wrong
+      key, the login and its cookie, the pages, both fragments, every read, the
+      `/api/accounts` and `/api/pulse` shapes, and the four headers.
 
 ## Phase 0 — how `/dashboard` reaches CPAMI (the blocker)
 
@@ -139,9 +144,11 @@ verifiable now.
 
 ## Phase 2 — security, before it is public
 
-- [ ] **P2.1** An unauthenticated request to `/`, `/accounts`, `/fragment` and
+- [x] **P2.1** An unauthenticated request to `/`, `/accounts`, `/fragment` and
       every `/api` route is `401`, and only `/login` and `/healthz` answer without
       a session.
+      Proven at 01:26 (19 routes, 0 failures) and again at 05:05 by
+      `tools/smoke`, which now covers 22 protected paths and methods.
 - [x] **P2.2** The cookie is `Secure`, `HttpOnly`, `SameSite=Strict` behind TLS,
       and its value is a signed token, not a hash of the key.
       Proven at 01:26: the value is `eyJleHAiOjE3OTY5MDk2MjZ9.<sig>` — a signed
