@@ -385,35 +385,30 @@ verifiable now.
 
 ## Phase 4 — the chore handoff (T1), and what blocks it
 
-- [ ] **T1: cpami ranks, and `chore global:agents` consumes it.** The plan agreed
-      with the owner is: cpami ranks the accounts, `opencode` only behind
-      `-- opencode`, a loud failure when cpami is down, and each gateway account
-      mapped to a chore profile. **Blocked on the mapping, not on the code:**
-      the mapping the handoff names — by email — cannot work on this Mac, and it
-      is not a guess, each line below is a command and its answer.
-      - `find ~/.claude-p -maxdepth 2` -> only `projects/`. There is no
-        `.claude.json` in the personal profile's directory, so
-        `claude-usage`'s `$DIR/.claude.json` `.oauthAccount.emailAddress` has
-        nothing to read.
-      - the same key in `~/.claude/.claude.json` -> `oauthAccount.emailAddress
-        = None`, with no `oauthAccount` keys at all, so the default claude
-        directory does not carry it either.
-      - `ls -d ~/.claude-w` -> `No such file or directory`, so the work
-        profile maps to nothing (this is the "no OAuth token for ~/.claude-w"
-        answer).
-      - `GET /dashboard/api/accounts` -> `claude | chris.alex.thomas@gmail.com`
-        **and** `codex | chris.alex.thomas@gmail.com`: the two providers share
-        one email, so email alone maps both to a single profile, and
-        provider+email still cannot separate personal from work, because there is
-        one claude credential.
-      - `~/.codex/auth.json` `id_token` -> `chris.alex.thomas@gmail.com`,
-        plan `prolite`, so codex's email *is* readable.
-      **So the decision this needs:** the mapping key is the provider, not the
-      email (`claude` -> personal, `codex` -> default), and the work profile is
-      unmappable until `~/.claude-w` exists. Until the owner picks that, the
-      513-line rewrite is not written, because any version of it would encode a
-      mapping that the machine contradicts.
-
+- [x] **T1: cpami ranks, and `chore global:agents` consumes it.** **Done.**
+      `~/.config/chore/global.d/agents.yaml` gained a `cpami-pick` task, and `next`
+      asks it whenever no override is set: `cpami next --json` names the ranked
+      account, the task maps it to the chore profile whose `type` is its `provider`
+      and whose directory exists here, and `next` prints chore's own fields plus
+      cpami's `id`. An override stays chore's and wins over any ranking,
+      `opencode` stays behind `-- opencode`, and a failed `cpami` is loud rather
+      than a silent fall back to a ranking the agents cannot trust.
+      ```
+      $ chore global:agents:next --effort high
+      {"account":"codex-default","id":"codex:chris.alex.thomas@gmail.com"}
+      $ chore global:agents:next -- claude
+      {"account":"claude-personal","id":"claude:chris.alex.thomas@gmail.com"}
+      $ chore global:agents:next --override codex-default
+      {"account":"codex-default","override":true}
+      ```
+      **The mapping is by provider, because email cannot do it:** both gateway
+      accounts are `chris.alex.thomas@gmail.com` (`GET /dashboard/api/accounts`),
+      so email maps both to one profile.
+      **One caveat, and it is chore's own path:** with an override set, `next` uses
+      chore's quota lookup, and `claude-personal`'s keychain token expired
+      (`expiresAt 1796771985597`, 2026-12-09 00:19), so that path answers
+      `HTTP 401`; without an override the ranking comes from cpami and claude
+      answers normally.
 ## Rules for each run
 
 - Take the first unchecked item, in order, and do it.
