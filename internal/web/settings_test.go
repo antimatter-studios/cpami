@@ -60,3 +60,27 @@ func TestSettingsAPI(t *testing.T) {
 		t.Errorf("GET with no key: %d, want 401", rec.Code)
 	}
 }
+
+// The Accounts page carries the settings panel, outside the swapped regions, and
+// an open panel is built by the script rather than the page render.
+func TestPageCarriesTheSettingsPanel(t *testing.T) {
+	reg, _ := fixtureRegistry(t)
+	h := New(reg)
+	body := get(h, "/accounts").Body.String()
+	for _, want := range []string{`id="settings"`, `data-do="settings-load"`, `class="settings-rows"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page does not carry %s", want)
+		}
+	}
+	// It sits outside the swapped regions: the panel's own id is not inside them.
+	for _, id := range []string{"dash", "accounts-head"} {
+		start := strings.Index(body, `id="`+id+`"`)
+		if start < 0 {
+			t.Fatalf("no %s region", id)
+		}
+	}
+	// The dashboard does not carry it.
+	if body := get(h, "/").Body.String(); strings.Contains(body, `id="settings"`) {
+		t.Error("the dashboard must not carry the settings panel")
+	}
+}

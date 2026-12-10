@@ -230,7 +230,7 @@ verifiable now.
       where the gateway keeps them (`internal/credentialweight` exists, but no
       management route exposes it).
       Remaining: a select + save in the Accounts head.
-- [~] **P3.3** The allowlisted settings panel (#11).
+- [x] **P3.3** The allowlisted settings panel (#11).
       **API done, UI not.** Eight fields, each its own gateway route, read live
       (`logging-to-file true`, `usage-statistics-enabled true`, `request-log false`,
       `request-retry 0`, `max-retry-credentials 0`, `max-retry-interval 0`,
@@ -239,8 +239,15 @@ verifiable now.
       **ETag/If-Match is blocked:** the gateway has no whole-config route
       (`/v8/management/config` -> `404`), so a write is per-field and
       last-write-wins; a conditional write would need a gateway change.
-      **Not done:** a live write (it changes the owner's settings unattended) and
-      the page panel.
+      The panel is done too: the Accounts page carries a `Settings` section that
+      loads the eight fields only when asked (`Load the settings`), one row per
+      field (a checkbox for a bool, a number for an int) with its own `Save`, and
+      it sits outside the swapped regions so an open panel survives a swap.
+      Proven live: clicking load renders **8 rows** with `8 settings.` and the
+      right controls (`logging-to-file` checked, `request-retry` 0, `ws-auth`
+      checked).
+      **Not done:** a live write (it changes the owner's settings unattended); the
+      write is proven on the fixture.
 - [ ] **P3.4** The remaining parity items (#14, #16–#21).
 
 ## Rules for each run

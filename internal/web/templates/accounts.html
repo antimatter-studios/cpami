@@ -13,6 +13,7 @@
     {{template "add-account"}}
   </div>
   {{template "dash" .}}
+  {{template "settings-panel" .}}
   {{template "console-foot" .}}
 </main>
 {{template "console-scripts" .}}
@@ -267,4 +268,17 @@
     {{end}}
   </section>
 </div>
+{{end}}
+
+{{/* The allowlisted settings: eight fields, each its own gateway route. The panel
+     loads them only when asked, so a page render never costs eight gateway calls,
+     and it sits outside the swapped regions, so an open panel survives a swap. */}}
+{{define "settings-panel"}}
+<section class="settings" id="settings" aria-labelledby="settings-title">
+  <h2 id="settings-title">Settings</h2>
+  <p class="settings-note">The eight fields CPAMI may change on the gateway, each on its own route. There is no config editor here.</p>
+  <button type="button" class="ctl" data-do="settings-load">Load the settings</button>
+  <div class="settings-rows" hidden></div>
+  <p class="settings-msg" role="status" aria-live="polite"></p>
+</section>
 {{end}}
