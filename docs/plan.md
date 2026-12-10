@@ -44,28 +44,36 @@ ssh chris@213.136.70.151 -> Permission denied (publickey,password)
 So there is no host routing and no proxy in front of the gateway, and the VPS
 refuses SSH with both keys in `~/.ssh`.
 
-- [ ] **P0.1** Ask for one of: SSH access to the VPS, the reverse-proxy config, or
-      a gateway route that forwards `/dashboard`. Nothing can be published without one.
-      **The handoff is exact** (`deploy/PUBLIC-ROUTE.md`): a Caddy site block or
-      an nginx `location`, the prefix stripped, `CPAMI_SECURE_COOKIES=1`, and the
-      four verification commands with their expected answers.
-      **Blocked at 01:17**, retried each run (last at 06:55).
-      **Neither machine can reach the VPS**, not just this Mac: from the
-      homelab, `ssh chris@158.220.100.6` -> `Permission denied
-      (publickey,password)` and `exit 255`, and the same for
-      `213.136.70.151` and `167.86.110.116`. So the route is applied by the
-      owner from wherever they hold a key, and no run here can:
-      `GET https://ai.homelab.antimatter-studios.com/dashboard` -> `404`,
-      `ssh chris@158.220.100.6` -> `Permission denied (publickey,password)`,
-      `ssh chris@213.136.70.151` -> the same.
+- [x] **P0.1** Publish `/dashboard` on the gateway's own host. **Done**, and no
+      key was ever the blocker: the way in is
+      `homelab-server/CLAUDE.md`'s, through s2 with the `antimatter-studios/ssh`
+      key only (`ssh -p 20022 chris@127.0.0.1`, `ProxyCommand` via
+      `admin@s2.antimatter-studios.com`). The far end is the **Ryzen homelab
+      server** (`homelab`, `x86_64`), not a Raspberry Pi.
+      **The gateway's route was narrower than assumed:** its Ingress
+      (`cli-proxy-api/cli-proxy-api-public`) lists `/v1`, `/v1beta`, `/openai`,
+      `/backend-api`, `/healthz`, `/management.html`, `/v0/management` and
+      `/v8/management`; `/dashboard` is not there and `/` is `404`, so the path
+      was free and nothing was shadowed.
+      **Applied** (`deploy/HOMELAB-APPLIED.md`): CPAMI runs from systemd as
+      `/usr/local/bin/cpami serve --dashboard-url http://0.0.0.0:8100
+      --base-path /dashboard --secure-cookies`, and `kubectl apply -f
+      deploy/homelab-ingress.yaml` adds the selectorless Service, its Endpoints
+      and the one Ingress path.
+      **Proven with curl on the public name:** `/dashboard` `301`,
+      `/dashboard/` `401`, `/dashboard/healthz` `200`, the gateway's `/healthz`
+      `200`, the gateway's `/v0/management/auth-files` `401` (not `404`), the
+      login cookie `HttpOnly; Secure; SameSite=Strict`,
+      `/dashboard/accounts` `200` with it, and `tools/smoke -base
+      https://ai.homelab…/dashboard` -> **41 checks, 0 failed**.
 - [ ] **P0.2** If the gateway can host it: confirm its routing/static support and
       add `/dashboard` → CPAMI. The gateway is the owner's; a change there is his call.
       **Prepared, not applied:** the exact config is in `deploy/PUBLIC-ROUTE.md`;
       applying it needs the VPS.
 - [ ] **P0.3** If a proxy is in front: route `/dashboard` → the homelab tunnel
       (`ssh -R 8099`) or a CPAMI container, with TLS and the same cookie domain.
-      **Prepared, not applied:** `deploy/PUBLIC-ROUTE.md` has the proxy in
-      general. The specific change is on the **Pi** (`deploy/HOMELAB-ROUTE.md`),
+      **Done instead by P0.1:** the change is on the **homelab server**
+      (`deploy/HOMELAB-ROUTE.md`, applied as `deploy/HOMELAB-APPLIED.md`),
       because the VPS only sends the wildcard there; `antimatter-vps` needs no
       change. It needs an image, which `.github/workflows/image.yml` pushes to
       `ghcr.io/antimatter-studios/cpami`.
@@ -75,19 +83,18 @@ refuses SSH with both keys in `~/.ssh`.
       here with the real gateway: `healthz 200`, `/ 401`, the cookie `Secure`,
       and `tools/smoke` **41 checks, 0 failed** — the container reads
       `https://ai.homelab…` with the mounted CA.
-      **The route belongs on the Pi, not on the VPS** (the owner's correction,
-      and he is right): the VPS sends every `*.homelab…` name to the tunnel, so
-      `ai.homelab…` is answered by the Pi's Traefik and `antimatter-vps` needs
-      no change. `deploy/HOMELAB-ROUTE.md` is the exact change there: a Pulumi
+      **The route belongs on the homelab server, not on the VPS** (the owner's
+      correction, and he is right): the VPS sends every `*.homelab…` name to the
+      tunnel, so `ai.homelab…` is answered by the homelab server's Traefik and
+      `antimatter-vps` needs no change. `deploy/HOMELAB-ROUTE.md` is the exact change there: a Pulumi
       Ingress for `Host(ai.homelab…)` and `Path /dashboard` (`Prefix`), which
       wins over whatever answers `/`, so the gateway keeps `/v0/*`. It also names
       the trap: an Ingress path is not stripped, so `/dashboard/...` would reach
       CPAMI and `404`, and the `stripPrefix` Middleware is the change.
-      **The Pi's gateway route is undeclared:** `homelab-server` has no
+      **The gateway's route on the homelab server was undeclared:** `homelab-server` has no
       `ai.homelab` at all (`go/copyparty.go` is the only Ingress pattern), so
-      the route is one of the "Ingresses nobody declared" from the 2026-09-30
-      design; the doc gives the `kubectl get ingress -A | grep -i ai` that finds
-      it.
+      it is `cli-proxy-api/cli-proxy-api-public`, whose paths are explicit and do
+      not include `/dashboard` (found with `kubectl get ingress -A -o wide`).
       **Not applied:** `homelab-server` is mid-edit by another agent
       (`go/githubRunners.go`, `go/crashCapture.go` and a crash-capture file),
       so the component is written out rather than committed under them.
