@@ -13,12 +13,12 @@ func TestCheckFollowsThePlugin(t *testing.T) {
 		rule                string
 	}{
 		{"an allowed model", "claude-sonnet-4-5", "", true, "allow"},
-		{"opus is not in the allow list", "claude-opus-4-5", "", false, "allow"},
+		{"opus is not in the allow list", "claude-opus-4-5", "", false, "unlisted"},
 		{"case does not matter", "CLAUDE-SONNET-4-5", "", true, "allow"},
 		{"deny wins over allow", "claude-sonnet-4-5-preview", "", false, "deny"},
 		{"an alias resolving to a denied model", "fast", "claude-sonnet-4-5-preview", false, "deny"},
 		{"an alias resolving to an allowed model", "fast", "claude-haiku-4-5", true, "allow"},
-		{"an alias resolving outside the allow list", "fast", "claude-opus-4-5", false, "allow"},
+		{"an alias resolving outside the allow list", "fast", "claude-opus-4-5", false, "unlisted"},
 	} {
 		got := Check(tv, tc.requested, tc.resolved)
 		if got.Allowed != tc.allowed || got.Rule != tc.rule {

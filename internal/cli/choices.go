@@ -19,9 +19,14 @@ var commands = []choice{
 	{"account", "the accounts: list, quota, disable, enable, refresh, delete"},
 	{"next", "the account to use now (pick is the same)"},
 	{"health", "check the gateway URL and management key"},
+	{"policy", "a filter's effect: check one model against allow and deny"},
 	{"config", "the local config file: path, get, set, unset, list"},
 	{"serve", "run the dashboard and HTTP API"},
 	{"help", "every command and option"},
+}
+
+var policyCommands = []choice{
+	{"check", "whether one model may be used, and the rule that decided it"},
 }
 
 var accountCommands = []choice{

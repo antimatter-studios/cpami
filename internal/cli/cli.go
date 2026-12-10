@@ -127,6 +127,8 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		return r.next(args[1:])
 	case "health":
 		return r.health(args[1:])
+	case "policy":
+		return r.policyCmd(args[1:])
 	case "config":
 		return r.configCmd(args[1:])
 	}
