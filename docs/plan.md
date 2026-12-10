@@ -383,6 +383,37 @@ verifiable now.
       `quota/fetch` -> `501`).
       **P3.4 complete** except #16 and #18, both blocked on a gateway route.
 
+## Phase 4 — the chore handoff (T1), and what blocks it
+
+- [ ] **T1: cpami ranks, and `chore global:agents` consumes it.** The plan agreed
+      with the owner is: cpami ranks the accounts, `opencode` only behind
+      `-- opencode`, a loud failure when cpami is down, and each gateway account
+      mapped to a chore profile. **Blocked on the mapping, not on the code:**
+      the mapping the handoff names — by email — cannot work on this Mac, and it
+      is not a guess, each line below is a command and its answer.
+      - `find ~/.claude-p -maxdepth 2` -> only `projects/`. There is no
+        `.claude.json` in the personal profile's directory, so
+        `claude-usage`'s `$DIR/.claude.json` `.oauthAccount.emailAddress` has
+        nothing to read.
+      - the same key in `~/.claude/.claude.json` -> `oauthAccount.emailAddress
+        = None`, with no `oauthAccount` keys at all, so the default claude
+        directory does not carry it either.
+      - `ls -d ~/.claude-w` -> `No such file or directory`, so the work
+        profile maps to nothing (this is the "no OAuth token for ~/.claude-w"
+        answer).
+      - `GET /dashboard/api/accounts` -> `claude | chris.alex.thomas@gmail.com`
+        **and** `codex | chris.alex.thomas@gmail.com`: the two providers share
+        one email, so email alone maps both to a single profile, and
+        provider+email still cannot separate personal from work, because there is
+        one claude credential.
+      - `~/.codex/auth.json` `id_token` -> `chris.alex.thomas@gmail.com`,
+        plan `prolite`, so codex's email *is* readable.
+      **So the decision this needs:** the mapping key is the provider, not the
+      email (`claude` -> personal, `codex` -> default), and the work profile is
+      unmappable until `~/.claude-w` exists. Until the owner picks that, the
+      513-line rewrite is not written, because any version of it would encode a
+      mapping that the machine contradicts.
+
 ## Rules for each run
 
 - Take the first unchecked item, in order, and do it.
