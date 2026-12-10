@@ -75,8 +75,18 @@ verifiable now.
       Exit 3 is proven by `internal/cli` (`TestNext` and
       `TestNextOpencodeFallsBackToTheBalance` assert `ExitNone` with
       `no usable account`), not by the live gateway, where all four are usable.
-- [ ] **P1.3** The pages: `/` and `/accounts` render every account, no overflow at
+- [x] **P1.3** The pages: `/` and `/accounts` render every account, no overflow at
       360px, the swaps do not touch focus.
+      Proven at 00:30: `/` and `/accounts` with a session carry all four accounts
+      (claude, openrouter, openscale, codex), and `scrollWidth == innerWidth` at
+      1440 and 360 on both pages.
+      **Bug found and fixed:** a swap replaced the region, so a focused provider
+      link lost focus and the page went to `<body>`. The swap now remembers the
+      focused element's `data-focus-key` and restores it afterwards with
+      `preventScroll`, and the provider link carries
+      `data-focus-key="prov-<id>"`. Re-proven: focusing `claude` and waiting
+      24 seconds swapped the region (`00:36:51Z` -> `00:37:12Z`) and left focus
+      on the new link (`prov-claude:…`), with `scrollY` unchanged.
 - [ ] **P1.4** The account writes: disable, enable, refresh, delete (on a
       throwaway credential), and add an account through the OAuth flow.
 - [ ] **P1.5** The sign-in: `/login` with the key, the session survives a restart,
