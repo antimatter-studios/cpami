@@ -10,17 +10,22 @@
 # The key lives in the config file, mounted from a Secret at
 # /etc/cpami/config.json (three keys at most; see the README):
 #
-#   {"gateway-url": "http://cliproxyapi.ai-gateway.svc.cluster.local:8317",
+#   {"gateway-url": "https://ai.homelab.antimatter-studios.com",
 #    "management-key": "<64-hex>"}
 #
 #   kubectl -n ai-gateway create secret generic cpami-config \
 #     --from-file=config.json=<path to that file>
 #
-# The image is `FROM scratch` with the binary only, so it has no CA bundle at
-# all. That is why `gateway-url` must be the in-cluster plain-HTTP Service and not the
-# https:// ingress name: CPAMI makes exactly one outbound call, to the gateway.
-# If you ever point it at an HTTPS gateway, add a CA bundle from a ConfigMap and
-# set SSL_CERT_FILE; nothing else needs one.
+# The image is `FROM scratch` with the binary only, so it has no CA bundle. The
+# gateway is reached at https://ai.homelab.antimatter-studios.com from here (it
+# runs on the Pi, behind the wildcard), so the bundle is a ConfigMap mounted at
+# Go's standard path, /etc/ssl/certs, and nothing else needs one:
+#
+#   kubectl -n ai-gateway create configmap ca-certificates \
+#     --from-file=ca-certificates.crt=<a CA bundle>
+#
+# A pod that sits in the same cluster as the gateway, with no TLS between them,
+# can point `gateway-url` at the plain-HTTP Service instead and drop the mount.
 #
 # OpenRouter and OpenScale are read through the gateway (its api-call), so CPAMI
 # holds no provider key. It exposes one account list and one recommendation
@@ -54,9 +59,10 @@ spec:
           type: RuntimeDefault
       containers:
         - name: cpami
-          image: registry.example/cpami:dev
+          image: ghcr.io/antimatter-studios/cpami:edge
           # Every interface in the pod, so the Service reaches it.
-          args: ["serve", "--dashboard-url", "http://0.0.0.0:8099"]
+          # --secure-cookies: the TLS proxy in front means this pod sees http.
+          args: ["serve", "--dashboard-url", "http://0.0.0.0:8099", "--secure-cookies"]
           ports:
             - name: http
               containerPort: 8099
@@ -100,6 +106,9 @@ spec:
               readOnly: true
             - name: state
               mountPath: /state
+            - name: ca
+              mountPath: /etc/ssl/certs
+              readOnly: true
       volumes:
         - name: config
           secret:
@@ -107,6 +116,9 @@ spec:
             defaultMode: 0400
         - name: state
           emptyDir: {}
+        - name: ca
+          configMap:
+            name: ca-certificates
 ---
 apiVersion: v1
 kind: Service
