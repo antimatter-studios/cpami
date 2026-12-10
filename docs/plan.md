@@ -11,8 +11,14 @@ answer is a `curl`, and an item that needs an access I do not have is marked
 
 ## What "done" means
 
-- [ ] `https://ai.homelab.antimatter-studios.com/dashboard` answers `401` and the
+- [x] `https://ai.homelab.antimatter-studios.com/dashboard` answers `401` and the
       sign-in card to an unauthenticated visitor, and the dashboard after signing in.
+      **Proven on the public name:** `/dashboard` -> `301` to `/dashboard/`, which
+      answers `401` with `<form method="post" action="/dashboard/login">` and
+      `<input type="password" name="key">`; `POST /dashboard/login` sets the
+      session cookie, and `/dashboard/` then answers `200` (57,502 bytes) naming
+      claude, codex, openrouter and openscale, with the management key absent
+      from the page.
 - [ ] All four accounts are live on the public host with a typed quota: claude and
       codex (gateway auth files), openrouter (credits through `api-call`),
       openscale (plan through `api-call`, with live lanes).
