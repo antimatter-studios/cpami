@@ -49,12 +49,27 @@ type Web struct {
 	// over plain HTTP, because a TLS proxy in front of CPAMI terminates the TLS
 	// and this process only ever sees http.
 	secureCookies bool
+
+	// base is the path CPAMI is mounted under, without a trailing slash: "" at
+	// the root, "/dashboard" when a proxy sends /dashboard/... to it. Every
+	// route is written once, unprefixed, and the pages carry the prefix back, so
+	// a mount needs no rewrite at the proxy and no second copy of each route.
+	base string
 }
 
 // SecureCookies marks the session cookie Secure regardless of the transport. A
 // deployment behind a TLS proxy sets it; a plain-HTTP server leaves it off,
 // because a browser drops a Secure cookie it received over http.
 func (w *Web) SecureCookies(on bool) { w.secureCookies = on }
+
+// BasePath mounts the dashboard under a path, such as /dashboard. It takes the
+// value with or without a trailing slash and an empty value is the root.
+func (w *Web) BasePath(path string) {
+	w.base = "/" + strings.Trim(path, "/")
+	if w.base == "/" {
+		w.base = ""
+	}
+}
 
 // sessionCookie is the browser's session: a token signed with the management key
 // (see session.go), never the key itself, so a cookie that leaks cannot be used
@@ -154,65 +169,103 @@ func readOnly(method string) bool {
 
 // New builds the handler.
 func New(reg *accounts.Registry) *Web {
-	return &Web{
+	w := &Web{
 		reg:    reg,
 		limit:  newLimiter(loginLimit, loginWindow),
 		auth:   &reauth.Client{GatewayURL: reg.GatewayURL, Key: reg.GatewayKey},
 		signin: accounts.NewLogin(reg),
-		tpl: template.Must(template.New("").Funcs(template.FuncMap{
-			// segments turns a percentage into a fixed-width ruler, so a bar
-			// compares across rows instead of growing with its container.
-			"segments": func(used float64, n int) []bool {
-				on := int(math.Round(used / 100 * float64(n)))
-				out := make([]bool, n)
-				for i := range out {
-					out[i] = i < on
-				}
-				return out
-			},
-			"lanes": func(total, used int) []bool {
-				if total <= 0 {
-					total = 2
-				}
-				out := make([]bool, total)
-				for i := range out {
-					out[i] = i < used
-				}
-				return out
-			},
-			"share": func(part, total float64) float64 {
-				if total <= 0 {
-					return 0
-				}
-				return part / total * 100
-			},
-			"board": newBoard,
-			// anchor is a stable fragment id for an account, so a link from
-			// the dashboard keeps pointing at the same panel even when the
-			// order of the rows changes.
-			"anchor": func(id string) string {
-				sum := sha256.Sum256([]byte(id))
-				return hex.EncodeToString(sum[:4])
-			},
-			"provider": func(id string) string {
-				if i := strings.Index(id, ":"); i >= 0 {
-					return id[:i]
-				}
-				return id
-			},
-			"subject": func(id string) string {
-				if i := strings.Index(id, ":"); i >= 0 {
-					return id[i+1:]
-				}
-				return "account"
-			},
-		}).ParseFS(files, "templates/*.html")),
 	}
+	w.tpl = template.Must(template.New("").Funcs(template.FuncMap{
+		// segments turns a percentage into a fixed-width ruler, so a bar
+		// compares across rows instead of growing with its container.
+		"segments": func(used float64, n int) []bool {
+			on := int(math.Round(used / 100 * float64(n)))
+			out := make([]bool, n)
+			for i := range out {
+				out[i] = i < on
+			}
+			return out
+		},
+		"lanes": func(total, used int) []bool {
+			if total <= 0 {
+				total = 2
+			}
+			out := make([]bool, total)
+			for i := range out {
+				out[i] = i < used
+			}
+			return out
+		},
+		"share": func(part, total float64) float64 {
+			if total <= 0 {
+				return 0
+			}
+			return part / total * 100
+		},
+		"board": newBoard,
+		// anchor is a stable fragment id for an account, so a link from
+		// the dashboard keeps pointing at the same panel even when the
+		// order of the rows changes.
+		"anchor": func(id string) string {
+			sum := sha256.Sum256([]byte(id))
+			return hex.EncodeToString(sum[:4])
+		},
+		// u prefixes a link or a fetch path with the mount, so a page
+		// served under /dashboard sends the browser back under it.
+		"u": func(path string) string { return w.base + path },
+		"provider": func(id string) string {
+			if i := strings.Index(id, ":"); i >= 0 {
+				return id[:i]
+			}
+			return id
+		},
+		"subject": func(id string) string {
+			if i := strings.Index(id, ":"); i >= 0 {
+				return id[i+1:]
+			}
+			return "account"
+		},
+	}).ParseFS(files, "templates/*.html"))
+	return w
 }
 
 func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
+	// A deployment mounted under a path receives /dashboard/...; strip it so the
+	// routes below are the same at the root and under a mount, and redirect the
+	// bare mount to a trailing slash so a relative link resolves under it.
+	if base := w.base; base != "" {
+		switch {
+		case r.URL.Path == base:
+			http.Redirect(rw, r, base+"/", http.StatusMovedPermanently)
+			return
+		case !strings.HasPrefix(r.URL.Path, base+"/"):
+			http.NotFound(rw, r)
+			return
+		}
+		stripped := new(http.Request)
+		*stripped = *r
+		url := *r.URL
+		url.Path = strings.TrimPrefix(r.URL.Path, base)
+		stripped.URL = &url
+		r = stripped
+	}
 	// Every answer carries them: a page, a JSON body and an error alike.
 	setSecurityHeaders(rw.Header())
+	// A mount strips its own prefix: the routes below are written once, at the
+	// root, and a request that is not under the prefix is not CPAMI's.
+	if w.base != "" {
+		if r.URL.Path == w.base {
+			http.Redirect(rw, r, w.base+"/", http.StatusMovedPermanently)
+			return
+		}
+		if !strings.HasPrefix(r.URL.Path, w.base+"/") {
+			http.NotFound(rw, r)
+			return
+		}
+		mounted := r.Clone(r.Context())
+		mounted.URL.Path = strings.TrimPrefix(r.URL.Path, w.base)
+		r = mounted
+	}
 	// /login is the one path that turns a key into a session, so it cannot
 	// require a session; it verifies the key itself. /healthz stays open so a
 	// probe never needs one.
@@ -303,7 +356,8 @@ func (w *Web) page(rw http.ResponseWriter, r *http.Request, name string) {
 		Snapshot accounts.Snapshot
 		SignedIn bool
 		Routing  accounts.Routing
-	}{Snapshot: snap, SignedIn: signedIn(r, w.reg.GatewayKey), Routing: routing}
+		Base     string
+	}{Snapshot: snap, SignedIn: signedIn(r, w.reg.GatewayKey), Routing: routing, Base: w.base}
 	var body bytes.Buffer
 	if err := w.tpl.ExecuteTemplate(&body, name, data); err != nil {
 		http.Error(rw, "the page could not be rendered", http.StatusInternalServerError)

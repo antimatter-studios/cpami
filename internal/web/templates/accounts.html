@@ -134,7 +134,7 @@
         {{with .Warning}}<p class="warn">{{.}}</p>{{end}}
         {{if eq .Status "signed-out"}}
         <div class="auth" data-kind="gateway" data-provider="{{provider .ID}}">
-          {{if $.SignedIn}}<button type="button" class="act" data-do="start">Sign in again</button>{{else}}<a class="act" href="/login">Sign in to CPAMI to start</a>{{end}}
+          {{if $.SignedIn}}<button type="button" class="act" data-do="start">Sign in again</button>{{else}}<a class="act" href="{{u "/login"}}">Sign in to CPAMI to start</a>{{end}}
           <div class="flow" hidden>
             <a class="go" href="#" target="_blank" rel="noopener">Open the sign-in page</a>
             <p>Open it, approve, and paste the code the page shows.</p>
@@ -230,7 +230,7 @@
             {{else}}
             <div class="auth" data-kind="openscale">
               <p class="lede">Live lanes not reported</p>
-              {{if $.SignedIn}}<button type="button" class="act" data-do="os-start">Sign in to OpenScale</button>{{else}}<a class="act" href="/login">Sign in to CPAMI to start</a>{{end}}
+              {{if $.SignedIn}}<button type="button" class="act" data-do="os-start">Sign in to OpenScale</button>{{else}}<a class="act" href="{{u "/login"}}">Sign in to CPAMI to start</a>{{end}}
               <div class="flow" hidden>
                 <a class="go" href="#" target="_blank" rel="noopener"></a>
                 <p class="devcode"></p>

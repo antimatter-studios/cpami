@@ -163,9 +163,10 @@ func firstNonEmpty(v ...string) string {
 
 // webHandler builds the dashboard, with the cookie marked Secure when the
 // deployment says a TLS proxy is in front of it.
-func webHandler(reg *accounts.Registry, secure bool) http.Handler {
+func webHandler(reg *accounts.Registry, secure bool, base string) http.Handler {
 	w := web.New(reg)
 	w.SecureCookies(secure)
+	w.BasePath(base)
 	return w
 }
 
@@ -183,6 +184,8 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 	// One flag: the flag package takes -version and --version alike. Only
 	// --version is documented, and -V is the short form.
 	secureCookies := fs.Bool("secure-cookies", false, "mark the session cookie Secure, for a deployment behind a TLS proxy (default $CPAMI_SECURE_COOKIES)")
+	basePath := fs.String("base-path", "", "the path the dashboard is mounted under, such as /dashboard (default $CPAMI_BASE_PATH); empty at the root")
+	fs.StringVar(basePath, "b", "", "the same as --base-path")
 	tlsCert := fs.String("tls-cert", "", "serve HTTPS with this certificate (default $CPAMI_TLS_CERT)")
 	tlsKey := fs.String("tls-key", "", "the certificate's key (default $CPAMI_TLS_KEY)")
 	showVersion := fs.Bool("version", false, "print the version and exit (cpami --version)")
@@ -245,9 +248,17 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 		return cli.ExitUsage
 	}
 
+	// A proxy that mounts the dashboard at /dashboard sends /dashboard/... to
+	// this process. The flag wins, then the environment and the config file;
+	// an empty value is the root, which is what a bare deployment is.
+	mount := *basePath
+	if mount == "" {
+		mount = conf("CPAMI_BASE_PATH")
+	}
+
 	srv := &http.Server{
 		Addr:              listen,
-		Handler:           webHandler(reg, webSecure),
+		Handler:           webHandler(reg, webSecure, mount),
 		ReadHeaderTimeout: 5 * time.Second,
 		TLSConfig:         &tls.Config{MinVersion: tls.VersionTLS12},
 	}
@@ -265,7 +276,7 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 	if certFile != "" {
 		scheme = "https"
 	}
-	log.Printf("cpami listening on %s://%s (gateway=%s)", scheme, listen, reg.GatewayURL)
+	log.Printf("cpami listening on %s://%s%s (gateway=%s)", scheme, listen, firstNonEmpty(mount, ""), reg.GatewayURL)
 	var serveErr error
 	if certFile != "" {
 		serveErr = srv.ListenAndServeTLS(certFile, keyFile)

@@ -446,7 +446,7 @@ func TestConfigShowEveryKey(t *testing.T) {
 	}
 	// A missing file is fine: every key is listed as not set.
 	code, out, _ := runConfig(t, nil, "config", "get", "--config-file", filepath.Join(t.TempDir(), "none.json"))
-	if code != ExitOK || strings.Count(out, "(not set)") != 2 {
+	if code != ExitOK || strings.Count(out, "(not set)") != 3 { // gateway-url, management-key, base-path
 		t.Errorf("missing file: exit %d\n%s", code, out)
 	}
 }

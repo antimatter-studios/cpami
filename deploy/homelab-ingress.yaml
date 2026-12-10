@@ -1,0 +1,38 @@
+# The /dashboard route on the gateway's own host, for the homelab server.
+#
+#   kubectl apply -f deploy/homelab-ingress.yaml
+#
+# This is `deploy/HOMELAB-ROUTE.md` as plain YAML. It is the change to apply
+# while the Pulumi component is not yet in `homelab-server`.
+#
+# Why here: the VPS sends every `*.homelab.antimatter-studios.com` name through
+# the tunnel to this machine, so `ai.homelab…` is answered here. This Ingress adds
+# one path and moves nothing else.
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cpami
+  namespace: cpami
+spec:
+  ingressClassName: traefik
+  # No `tls`: the VPS ends the wildcard, and the hop inside the tunnel is http.
+  rules:
+    - host: ai.homelab.antimatter-studios.com
+      http:
+        paths:
+          # The gateway's own Ingress on this host lists /v1, /v1beta, /openai,
+          # /backend-api, /healthz, /management.html, /v0/management and
+          # /v8/management. /dashboard is not among them, and / is a 404, so this
+          # path is new and nothing is shadowed.
+          #
+          # The prefix is NOT stripped: CPAMI is started with
+          # --base-path /dashboard, so its pages and its fetches already carry
+          # the prefix and one build works at the root or under a mount.
+          - path: /dashboard
+            pathType: Prefix
+            backend:
+              service:
+                name: cpami
+                port:
+                  number: 8099

@@ -456,14 +456,14 @@
 
 {{/* The top bar. "bar-dashboard" and "bar-accounts" mark the current section;
      the as-of time sits in its own region so the 20-second swap updates it. */}}
-{{define "brand"}}<a class="brand" href="/">
+{{define "brand"}}<a class="brand" href="{{u "/"}}">
   <span class="mark" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></span>
   <span><span class="word">CPAMI</span><span class="tagline">Inference accounts</span></span>
 </a>{{end}}
 
 {{define "bar-dashboard"}}<header class="topbar">
   {{template "brand"}}
-  <nav aria-label="Sections"><ul class="nav"><li><a href="/" aria-current="page">Dashboard</a></li><li><a href="/accounts">Accounts</a></li></ul></nav>
+  <nav aria-label="Sections"><ul class="nav"><li><a href="{{u "/"}}" aria-current="page">Dashboard</a></li><li><a href="{{u "/accounts"}}">Accounts</a></li></ul></nav>
   {{template "pulse"}}
   {{template "bar-end" .}}
 </header>{{end}}
@@ -484,20 +484,20 @@
 
 {{define "bar-accounts"}}<header class="topbar">
   {{template "brand"}}
-  <nav aria-label="Sections"><ul class="nav"><li><a href="/">Dashboard</a></li><li><a href="/accounts" aria-current="page">Accounts</a></li></ul></nav>
+  <nav aria-label="Sections"><ul class="nav"><li><a href="{{u "/"}}">Dashboard</a></li><li><a href="{{u "/accounts"}}" aria-current="page">Accounts</a></li></ul></nav>
   {{template "bar-end" .}}
 </header>{{end}}
 
 {{define "bar-end"}}<div class="bar-end">
   {{template "asof" .}}
-  {{if .SignedIn}}<form class="out-form" method="post" action="/logout"><button type="submit" class="linkish">Sign out</button></form>{{else}}<a href="/login">Sign in</a>{{end}}
+  {{if .SignedIn}}<form class="out-form" method="post" action="{{u "/logout"}}"><button type="submit" class="linkish">Sign out</button></form>{{else}}<a href="{{u "/login"}}">Sign in</a>{{end}}
 </div>{{end}}
 
 {{define "asof"}}<span id="asof" class="live">As of <span class="nb">{{.Snapshot.AsOf.Format "15:04:05Z"}}</span>, refreshes every 20 seconds</span>{{end}}
 
 {{define "console-foot"}}
   <footer>
-    <a href="/api/accounts">Accounts as JSON</a>
+    <a href="{{u "/api/accounts"}}">Accounts as JSON</a>
     <span>CPAMI reads the gateway. It changes a credential only when asked: enable, disable, refresh, delete or sign in. It never writes config, provider keys or a token.</span>
     <span id="gateway-version" class="gateway-version"></span>
   </footer>
@@ -509,6 +509,10 @@
   // Refresh this page's regions in place every 20 seconds: fetch its fragment,
   // swap each region by id, and leave focus, selection and scroll alone. The
   // health poll keeps the offline banner honest while CPAMI restarts.
+  // BASE is where this page is mounted: empty at the root, /dashboard under a
+  // proxy. It comes from the address the browser used, so one build serves both
+  // and a renamed mount needs no change.
+  var BASE = location.pathname.replace(/\/[^/]*$/, '');
   (function () {
     var every = 20000, last = Date.now();
     var root = document.documentElement;
@@ -520,7 +524,7 @@
     window.cpamiRefresh = function () { refresh(); };
     function refresh() {
       var page = document.body.dataset.page || 'accounts';
-      fetch('/fragment?page=' + encodeURIComponent(page), { cache: 'no-store' }).then(function (r) {
+      fetch(BASE + '/fragment?page=' + encodeURIComponent(page), { cache: 'no-store' }).then(function (r) {
         if (!r.ok) throw new Error('fragment ' + r.status);
         return r.text();
       }).then(function (html) {
@@ -548,7 +552,7 @@
     }
     // The gateway's version and the newest release, read once: it cannot change
     // under the page, and it is not part of any swap.
-    fetch('/api/version', { cache: 'no-store', headers: { 'Accept': 'application/json' } })
+    fetch(BASE + '/api/version', { cache: 'no-store', headers: { 'Accept': 'application/json' } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (v) {
         var el = document.getElementById('gateway-version');
@@ -558,7 +562,7 @@
       })
       .catch(function () {});
     setInterval(function () {
-      fetch('/healthz', { cache: 'no-store' }).then(function (r) {
+      fetch(BASE + '/healthz', { cache: 'no-store' }).then(function (r) {
         if (!r.ok) throw new Error('down');
         offline.hidden = true;
         if (Date.now() - last >= every && !editing() && !document.querySelector('.auth.active, .manage.open')) {
@@ -572,6 +576,8 @@
   })();
 </script>
 <script>
+  // The same mount, for the panels' own calls.
+  var BASE = location.pathname.replace(/\/[^/]*$/, '');
   // Sign-in panels. The board is swapped every 20 seconds, so the handlers live
   // on the document, and a panel marked active pauses the swap until it ends.
   // The page never holds the management key: these calls carry no credentials.
@@ -584,7 +590,7 @@
           // A write needs the session. When it is missing or expired, send the
           // browser to the form rather than leaving an error in the panel.
           if (r.status === 401) {
-            if (location.pathname !== '/login') location.assign('/login');
+            if (location.pathname !== BASE + '/login') location.assign(BASE + '/login');
             throw new Error('Signed out. Signing you in again.');
           }
           if (!r.ok) throw new Error(j.error || ('CPAMI answered ' + r.status + ' for ' + url));
@@ -929,7 +935,7 @@
     function poll() {
       if (busy || document.hidden) return;
       busy = true;
-      fetch('/api/pulse', { cache: 'no-store', headers: { 'Accept': 'application/json' } }).then(function (r) {
+      fetch(BASE + '/api/pulse', { cache: 'no-store', headers: { 'Accept': 'application/json' } }).then(function (r) {
         if (!r.ok) throw new Error('pulse ' + r.status);
         return r.json();
       }).then(function (p) {

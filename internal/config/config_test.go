@@ -31,8 +31,8 @@ func read(t *testing.T, path string) string {
 	return string(b)
 }
 
-func TestKeysAreExactlyTheThree(t *testing.T) {
-	want := []string{"gateway-url", "management-key", "dashboard-url"}
+func TestKeysAreExactlyTheFour(t *testing.T) {
+	want := []string{"gateway-url", "management-key", "dashboard-url", "base-path"}
 	if got := Names(); !reflect.DeepEqual(got, want) {
 		t.Errorf("Names = %v, want %v", got, want)
 	}
@@ -393,8 +393,8 @@ func TestSetValidation(t *testing.T) {
 	if err := f.Set("nope", "x"); !strings.Contains(err.Error(), `"nope"`) {
 		t.Errorf("the error must name the key: %v", err)
 	}
-	if err := f.Set("nope", "x"); !strings.Contains(err.Error(), "(known: gateway-url, management-key, dashboard-url)") {
-		t.Errorf("the error must list the three known keys: %v", err)
+	if err := f.Set("nope", "x"); !strings.Contains(err.Error(), "(known: gateway-url, management-key, dashboard-url, base-path)") {
+		t.Errorf("the error must list every known key: %v", err)
 	}
 	var ve *ValueError
 	if err := f.Set("gateway-url", ""); !errors.As(err, &ve) {
