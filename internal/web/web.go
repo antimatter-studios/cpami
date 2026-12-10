@@ -247,6 +247,8 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		w.accounts(rw, r)
 	case strings.HasPrefix(r.URL.Path, "/api/accounts/"):
 		w.accountRoute(rw, r)
+	case r.URL.Path == "/api/settings":
+		w.settings(rw, r)
 	case r.URL.Path == "/api/routing":
 		w.routing(rw, r)
 	case r.URL.Path == "/api/pulse":
