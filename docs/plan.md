@@ -28,7 +28,13 @@ answer is a `curl`, and an item that needs an access I do not have is marked
       `window` 0% of `10080` minutes resetting `2026-12-17T08:30:37Z`, with **no
       request made since the gateway started**; openrouter `credits`
       total `260`, used `249.96`, remaining `10.04` USD; openscale `plan`
-      "6-agent plan", covered, 6 lanes, 480 requests/min and 24M tokens/min.
+      "6-agent plan", covered, 480 requests/min and 24M tokens/min.
+      **The "live lanes" half is not met:** the payload carries
+      `lanes_total: 6` but `lanes: null`, so no per-lane state is shown. It
+      needs the OpenScale device sign-in — `POST
+      /dashboard/api/openscale/session` answers `409` because a sign-in is
+      pending — and approving it is the owner's, so that half is **blocked on the
+      owner**, not on a route.
       **Diagnosed, not yet coded** (the owner asked what changed, and the answer is
       nothing): the quota came from rate-limit *headers* the gateway records as a
       side effect of inference, never from the provider. The live files show it —
