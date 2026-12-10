@@ -48,7 +48,6 @@ var providerTypes = []choice{
 	{"openrouter", "OpenRouter"},
 	{"openscale", "OpenScale"},
 	{"opencode", "OpenScale first, then OpenRouter"},
-	{"gateway", "the gateway's own error, when it cannot be read"},
 }
 
 // offer prints why the command stopped and the values it would take, aligned,
@@ -105,7 +104,9 @@ func (r *runner) offerAccounts(why string, c *common) int {
 // checkType refuses a --type or --provider the accounts cannot have, with the
 // ones they can. An empty value means no filter.
 func (r *runner) checkType(flagName, value string) (int, bool) {
-	if value == "" {
+	// "gateway" still filters to the gateway's own error row, for scripts
+	// that look for it, but it is not a provider, so it is not offered.
+	if value == "" || value == "gateway" {
 		return 0, true
 	}
 	for _, c := range providerTypes {

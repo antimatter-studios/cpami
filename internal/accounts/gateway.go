@@ -195,6 +195,12 @@ func (r *Registry) gatewayList(ctx context.Context) ([]Account, error) {
 			Quota:       Quota{Kind: QuotaUnknown, Reason: "gateway returned no quota signals"},
 		}
 		a.Requests, a.RequestsWindow = lastBucket(f.RecentRequests)
+		// The gateway learns quota from the provider's response headers, so a
+		// credential nothing has used since the gateway started has none yet.
+		// Say that, rather than a reason that reads like a fault.
+		if len(f.Quota.Signals) == 0 && unused(f.RecentRequests) {
+			a.Quota.Reason = "no request has used this account since the gateway started; quota shows after the first one"
+		}
 		// The gateway records the provider's own "usage limit reached"
 		// message, which names the window length. It is the only place that
 		// says how long the window is, so the label is the provider's.
@@ -237,6 +243,21 @@ func (r *Registry) gatewayList(ctx context.Context) ([]Account, error) {
 		out = append(out, a)
 	}
 	return out, nil
+}
+
+// unused says the gateway has counted no request, good or bad, in any bucket it
+// reports.
+func unused(buckets []struct {
+	Time    string `json:"time"`
+	Success int    `json:"success"`
+	Failed  int    `json:"failed"`
+}) bool {
+	for _, b := range buckets {
+		if b.Success+b.Failed > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // statusMessageWindow reads the window length out of the gateway's recorded

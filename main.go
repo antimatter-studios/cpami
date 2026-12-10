@@ -131,8 +131,8 @@ func info(stdout, stderr io.Writer, getenv func(string) string) int {
 	fmt.Fprintln(stdout, "  cpami serve               the dashboard and the HTTP API")
 	fmt.Fprintln(stdout, "  cpami account list        every account, as JSON")
 	fmt.Fprintln(stdout, "  cpami next                the account to use now")
-	fmt.Fprintln(stdout, "  cpami config list         the settings, the secret masked")
-	fmt.Fprintln(stdout, "  cpami --help              every command and every option")
+	fmt.Fprintln(stdout, "  cpami config get          every setting, the key masked")
+	fmt.Fprintln(stdout, "  cpami help                every command and every option")
 	fmt.Fprintln(stdout)
 	fmt.Fprintf(stdout, "settings: %s\n", path)
 	for _, key := range []struct{ name, shown string }{
@@ -141,7 +141,8 @@ func info(stdout, stderr io.Writer, getenv func(string) string) int {
 			if conf("CPAMI_MANAGEMENT_KEY") == "" {
 				return "not set"
 			}
-			return "set"
+			// The same mask config get uses, so both screens agree.
+			return config.Mask(conf("CPAMI_MANAGEMENT_KEY"))
 		}()},
 		{"dashboard-url", firstNonEmpty(conf("CPAMI_DASHBOARD_URL"), "not set")},
 	} {

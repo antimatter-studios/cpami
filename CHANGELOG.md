@@ -6,6 +6,28 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.7] — 2026-12-10
+
+### Added
+
+- **`cpami serve --tls-cert --tls-key`** terminates TLS itself (#92).
+- **The Accounts page** shows routing, the allowlisted settings, every cooldown,
+  each account's last 10-minute request count, the models the gateway excludes,
+  a read-only plugin view, and the gateway's version in the footer (#68–#85).
+- **Web hardening**: the four security headers on every answer, a per-caller
+  budget on the login form, and a Secure session cookie behind a TLS proxy
+  (#60–#66).
+
+### Changed
+
+- **Bare `cpami` masks the management key** the way `config get` does (`1b88****`)
+  instead of saying `set`, and points at `cpami config get` and `cpami help`.
+- **`--type` and `--provider` no longer offer `gateway`.** It is not a provider;
+  `--type gateway` still filters to the gateway's own error row.
+- **An account nothing has used since the gateway started** says so, instead of
+  "gateway returned no quota signals": the gateway learns quota from the
+  provider's response headers, so it has none until the first request.
+
 ## [0.1.6] — 2026-12-10
 
 ### Changed
