@@ -462,6 +462,28 @@ verifiable now.
         `GET /v0/management/config` -> `plugins: {"enabled": false, "dir":
         "plugins", "configs": {}}`, `GET /v0/management/plugin-store` -> 213
         entries. Nothing has changed since, so no run here applies it.
+      - **The management API does write, and the answer is in
+        `docs/management-api-v8.md` at `v8.1.17`** — my earlier "writes are
+        unproven" was wrong, and so was the 404 I recorded for the cooldown
+        reset: those paths were the v8 surface and I was calling `/v0/…`. On the
+        live gateway, this run:
+        ```
+        GET  /v8/management/config                     -> 200
+        GET  /v8/management/config/server/server-id     -> 200
+        POST /v8/management/routing/cooldown/reset      -> 400 "invalid request body"
+        ```
+        A `400` is the route existing and refusing an empty body, not a `404`. The
+        doc lists `/config` **GET, PUT, PATCH**, `/config.yaml` GET, PUT,
+        `/config/<section>/<field>` GET, PUT, PATCH, DELETE,
+        `/plugins/store/<id>/install` POST, `/plugins/<id>` DELETE, `/credentials`
+        GET, POST, DELETE, `/credentials/status` PATCH, `/credentials/refresh`
+        POST, and `/requests/api-call` POST.
+      - **So the designated-vs-live model is buildable, not hypothetical:** a
+        filter written with `PATCH /v8/management/config` is one request, no pod
+        restart, and `GET /v8/management/config` reads back what is live. Pulumi
+        declares it, CPAMI diffs and promotes it, and the gateway is only ever the
+        live side — which is what the owner asked for: *"a system I can edit, but
+        one I can set in stone once I'm happy."*
       - **Why it waits:** it is third-party code loaded into the request path and a
         restart of the gateway all agents use. That is the owner's decision, not a
         scheduled run's.
