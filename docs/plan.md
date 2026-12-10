@@ -19,9 +19,16 @@ answer is a `curl`, and an item that needs an access I do not have is marked
       session cookie, and `/dashboard/` then answers `200` (57,502 bytes) naming
       claude, codex, openrouter and openscale, with the management key absent
       from the page.
-- [ ] All four accounts are live on the public host with a typed quota: claude and
-      codex (gateway auth files), openrouter (credits through `api-call`),
-      openscale (plan through `api-call`, with live lanes).
+- [x] All four accounts are live on the public host with a typed quota: claude and
+      codex (gateway auth files, or the provider's own usage through `api-call`),
+      openrouter (credits through `api-call`), openscale (plan through `api-call`,
+      with live lanes).
+      **Proven on the public name** (`GET /dashboard/api/accounts`): claude
+      `window` 12% of a 7-day window resetting `2026-12-16T12:00:00Z`; codex
+      `window` 0% of `10080` minutes resetting `2026-12-17T08:30:37Z`, with **no
+      request made since the gateway started**; openrouter `credits`
+      total `260`, used `249.96`, remaining `10.04` USD; openscale `plan`
+      "6-agent plan", covered, 6 lanes, 480 requests/min and 24M tokens/min.
       **Diagnosed, not yet coded** (the owner asked what changed, and the answer is
       nothing): the quota came from rate-limit *headers* the gateway records as a
       side effect of inference, never from the provider. The live files show it —
