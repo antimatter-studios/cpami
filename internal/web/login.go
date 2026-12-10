@@ -16,7 +16,8 @@ import (
 // cookie keeps working across a restart.
 func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 	switch r.Method {
-	case http.MethodGet:
+	// HEAD answers like GET: a proxy or a monitor may probe the form.
+	case http.MethodGet, http.MethodHead:
 		w.loginPage(rw, http.StatusOK, "")
 	case http.MethodPost:
 		// A caller cannot use the form as a free request pump: past the budget
