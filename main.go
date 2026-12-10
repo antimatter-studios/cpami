@@ -159,6 +159,14 @@ func firstNonEmpty(v ...string) string {
 	return ""
 }
 
+// webHandler builds the dashboard, with the cookie marked Secure when the
+// deployment says a TLS proxy is in front of it.
+func webHandler(reg *accounts.Registry, secure bool) http.Handler {
+	w := web.New(reg)
+	w.SecureCookies(secure)
+	return w
+}
+
 // serve runs the dashboard and returns the exit code.
 func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) int {
 	fs := flag.NewFlagSet("cpami serve", flag.ContinueOnError)
@@ -172,6 +180,7 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 	fs.StringVar(configPath, "c", "", "the same as --config-file")
 	// One flag: the flag package takes -version and --version alike. Only
 	// --version is documented, and -V is the short form.
+	secureCookies := fs.Bool("secure-cookies", false, "mark the session cookie Secure, for a deployment behind a TLS proxy (default $CPAMI_SECURE_COOKIES)")
 	showVersion := fs.Bool("version", false, "print the version and exit (cpami --version)")
 	fs.BoolVar(showVersion, "V", false, "the same as --version")
 	if err := fs.Parse(args); err != nil {
@@ -198,6 +207,7 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 	}
 	reg := accounts.NewRegistry()
 	reg.ConfigureFromEnv(conf)
+	webSecure := *secureCookies || conf("CPAMI_SECURE_COOKIES") != ""
 	if *gateway != "" {
 		reg.GatewayURL = *gateway
 	}
@@ -218,7 +228,7 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 
 	srv := &http.Server{
 		Addr:              listen,
-		Handler:           web.New(reg),
+		Handler:           webHandler(reg, webSecure),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

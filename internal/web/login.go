@@ -32,7 +32,7 @@ func (w *Web) login(rw http.ResponseWriter, r *http.Request) {
 				Path:     "/",
 				MaxAge:   int(sessionTTL / time.Second),
 				HttpOnly: true,
-				Secure:   r.TLS != nil,
+				Secure:   w.secureCookies || r.TLS != nil,
 				SameSite: http.SameSiteStrictMode,
 			})
 			http.Redirect(rw, r, "/", http.StatusSeeOther)
@@ -61,7 +61,7 @@ func (w *Web) logout(rw http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		MaxAge:   -1,
 		HttpOnly: true,
-		Secure:   r.TLS != nil,
+		Secure:   w.secureCookies || r.TLS != nil,
 		SameSite: http.SameSiteStrictMode,
 	})
 	http.Redirect(rw, r, "/login", http.StatusSeeOther)

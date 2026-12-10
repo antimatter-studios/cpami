@@ -453,6 +453,30 @@ func TestNothingIsExempt(t *testing.T) {
 	}
 }
 
+// A deployment behind a TLS proxy sets SecureCookies, because this process only
+// sees http; the cookie must still say Secure.
+func TestSecureCookies(t *testing.T) {
+	reg, _ := fixtureRegistry(t)
+	for _, on := range []bool{false, true} {
+		h := New(reg)
+		h.SecureCookies(on)
+		req := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader("key="+accountstest.ManagementKey))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		c := rec.Result().Cookies()
+		if len(c) != 1 || c[0].Name != sessionCookie {
+			t.Fatalf("secure=%v: cookies = %v", on, c)
+		}
+		if c[0].Secure != on {
+			t.Errorf("secure=%v: cookie Secure = %v", on, c[0].Secure)
+		}
+		if !c[0].HttpOnly || c[0].SameSite != http.SameSiteStrictMode {
+			t.Errorf("secure=%v: HttpOnly=%v SameSite=%v", on, c[0].HttpOnly, c[0].SameSite)
+		}
+	}
+}
+
 // /healthz is the one open path, so a probe or a restarting page never needs the key.
 func TestHealthzIsOpen(t *testing.T) {
 	reg, srv := fixtureRegistry(t)
