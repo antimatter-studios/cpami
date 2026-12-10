@@ -45,7 +45,7 @@ func TestBareCommandPrintsInfo(t *testing.T) {
 	}
 }
 
-// A key in the environment is shown as "set", never as its value.
+// A key in the environment is shown masked, as config get shows it, never whole.
 func TestBareCommandMasksTheKey(t *testing.T) {
 	var out, errb bytes.Buffer
 	code := run(nil, &out, &errb, func(k string) string {
@@ -63,8 +63,8 @@ func TestBareCommandMasksTheKey(t *testing.T) {
 	if strings.Contains(out.String(), "SECRET-VALUE") {
 		t.Errorf("the info screen printed the key:\n%s", out.String())
 	}
-	if !strings.Contains(out.String(), "management-key") || !strings.Contains(out.String(), "set") {
-		t.Errorf("the info screen must say the key is set:\n%s", out.String())
+	if !strings.Contains(out.String(), "SECR********") {
+		t.Errorf("the info screen must show the key masked like config get:\n%s", out.String())
 	}
 	if !strings.Contains(out.String(), "http://gw") {
 		t.Errorf("the info screen must show the gateway URL:\n%s", out.String())
