@@ -55,7 +55,9 @@ const (
 type State struct {
 	// Gateway
 	GatewayStatus int // 0 means 200; applies to every /v0/management path
-	AuthFiles     []map[string]any
+	// RoutingStrategy is what /routing/strategy answers; empty means fill-first.
+	RoutingStrategy string
+	AuthFiles       []map[string]any
 
 	// GatewayBody, when set, is the whole JSON body of a GatewayStatus answer
 	// instead of {"error": "fixture failure"}, so a test can make the gateway echo a
@@ -307,6 +309,32 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	var body any
 	failure := "fixture failure"
 	switch p := r.URL.Path; {
+	case p == "/v0/management/routing/strategy":
+		key, status = ManagementKey, st.GatewayStatus
+		strategy := st.RoutingStrategy
+		if strategy == "" {
+			strategy = "fill-first"
+		}
+		if r.Method == http.MethodGet {
+			body = map[string]any{"strategy": strategy}
+		} else if r.Method == http.MethodPut || r.Method == http.MethodPatch {
+			var in struct {
+				Value string `json:"value"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&in)
+			if in.Value == "" {
+				status = http.StatusBadRequest
+				body = map[string]string{"error": "invalid body"}
+				break
+			}
+			s.mu.Lock()
+			s.state.RoutingStrategy = in.Value
+			s.mu.Unlock()
+			body = map[string]any{"strategy": in.Value}
+		} else {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
 	case p == "/v0/management/auth-files" && r.Method == http.MethodGet:
 		key, status = ManagementKey, st.GatewayStatus
 		body = map[string]any{"files": st.AuthFiles}
@@ -463,6 +491,14 @@ func firstNonZero(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// RoutingStrategy is what the fixture holds for /routing/strategy; empty means
+// no write has happened, so the GET answers fill-first.
+func (s *Server) RoutingStrategy() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.state.RoutingStrategy
 }
 
 // APICalls lists "METHOD url" for every upstream call the gateway was asked to
