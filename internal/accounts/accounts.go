@@ -256,6 +256,16 @@ type Registry struct {
 	// SessionFile is where the OpenScale device sign-in is kept (see
 	// SessionPath). Empty means CPAMI keeps none: no sign-in is read or written.
 	SessionFile string
+
+	// AskProviders makes a read ask the provider's own usage endpoint through
+	// the gateway when the credential carries no rate-limit headers. serve sets
+	// it; a test that asserts which calls happen leaves it off.
+	AskProviders bool
+
+	// usageMu guards usage, the provider answers kept for usageTTL, so a page
+	// and its fragment do not ask a provider on every load.
+	usageMu sync.Mutex
+	usage   map[string]usageEntry
 }
 
 // Snapshot is one read of every account, with the shape a UI or an agent needs.

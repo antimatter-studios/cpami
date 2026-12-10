@@ -236,6 +236,14 @@ func (r *Registry) gatewayList(ctx context.Context) ([]Account, error) {
 				}}
 			}
 		}
+		// No headers means the gateway has not seen this credential's provider
+		// answer yet. Ask the provider for its own usage instead; the gateway
+		// makes the call, so CPAMI never holds the token.
+		if r.AskProviders && a.Quota.Kind == QuotaUnknown {
+			if q, ok := r.providerQuota(ctx, f.Provider, f.AuthIndex); ok {
+				a.Quota = q
+			}
+		}
 		// A credential the gateway has marked as not active, and that reports
 		// no quota at all, has lost its sign-in rather than spent its quota.
 		// One that still reports quota is explained by the quota instead.

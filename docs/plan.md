@@ -16,6 +16,25 @@ answer is a `curl`, and an item that needs an access I do not have is marked
 - [ ] All four accounts are live on the public host with a typed quota: claude and
       codex (gateway auth files), openrouter (credits through `api-call`),
       openscale (plan through `api-call`, with live lanes).
+      **Diagnosed, not yet coded** (the owner asked what changed, and the answer is
+      nothing): the quota came from rate-limit *headers* the gateway records as a
+      side effect of inference, never from the provider. The live files show it —
+      claude's auth file has six `Anthropic-Ratelimit-*` signals and codex's has
+      **none** (`quota.signals: []`), so after the gateway restarted (4h32m
+      before this run) codex reads `unknown` with "no request has used this
+      account since the gateway started". It was "working before" because a
+      request had happened, not because the code asked.
+      **The read exists and is proven through the gateway**, with no inference and
+      no key change: `POST /v0/management/api-call` with the credential's
+      `auth_index` and `header: {Authorization: "Bearer $TOKEN$"}` ->
+      `https://api.anthropic.com/api/oauth/usage` **200**
+      (`seven_day.utilization 12.0`, `resets_at 2026-12-16T11:59:59Z`) and
+      `https://chatgpt.com/backend-api/wham/usage` **200**
+      (`rate_limit.primary_window: used_percent 0, limit_window_seconds 604800,
+      reset_at 1797495226`).
+      **Next:** `internal/accounts/usage.go` reads that for an account whose
+      signals are empty, cached for a minute, and fills the same `Quota` the
+      signals fill.
 - [ ] Every action works on the public host: `next`, disable/enable, refresh,
       delete, add an account, sign in, sign out, the OpenScale sign-in, the pulse.
 - [ ] The cookie is `Secure` behind TLS, the page carries no secret, an
