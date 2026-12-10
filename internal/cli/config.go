@@ -144,20 +144,26 @@ func (r *runner) configShow(flagPath string) int {
 	for _, s := range settings {
 		width = max(width, len(s.Key.Name))
 	}
-	fmt.Fprintf(r.out, "config file: %s\n\n", path)
+	on := r.styled(r.out)
+	fmt.Fprintf(r.out, "%s\n\n", paint(on, styleHeading, "config file: "+path))
 	for _, s := range settings {
-		value := s.Value
+		// The padding is computed on the plain text and the style wraps it, so
+		// the escapes never count towards the column width.
+		name := paint(on, styleKey, fmt.Sprintf("%-*s", width, s.Key.Name))
+		blank := fmt.Sprintf("%-*s", width, "")
+		var value string
 		switch {
 		case s.Set:
+			value = paint(on, styleSet, s.Value)
 		case s.Key.Default != "":
-			value = s.Key.Default + " (default)"
+			value = paint(on, styleDim, s.Key.Default+" (default)")
 		default:
-			value = "(not set)"
+			value = paint(on, styleUnset, "(not set)")
 		}
-		fmt.Fprintf(r.out, "  %-*s  %s\n", width, s.Key.Name, value)
-		fmt.Fprintf(r.out, "  %-*s  %s\n", width, "", s.Key.Description)
+		fmt.Fprintf(r.out, "  %s  %s\n", name, value)
+		fmt.Fprintf(r.out, "  %s  %s\n", blank, paint(on, styleDim, s.Key.Description))
 		if r.getenv(s.Key.Env) != "" {
-			fmt.Fprintf(r.out, "  %-*s  %s is set and overrides this\n", width, "", s.Key.Env)
+			fmt.Fprintf(r.out, "  %s  %s\n", blank, paint(on, styleDim, s.Key.Env+" is set and overrides this"))
 		}
 	}
 	fmt.Fprintf(r.out, "\nset one:   cpami config set <key> <value>\nread one:  cpami config get <key>\n")
