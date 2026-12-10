@@ -407,6 +407,21 @@ docker build -f deploy/Dockerfile -t registry.example/cpami:dev .
 kubectl -n ai-gateway apply -f deploy/cpami.yaml
 ```
 
+## Smoke
+
+`tools/smoke` checks a running server end to end: the two open paths, every
+protected route (22 paths and methods) without a session, a forged cookie, a
+spoofed `X-Forwarded-For`, a wrong key, the login and its cookie, the pages, both
+fragments, every read, the `/api/accounts` and `/api/pulse` shapes, and the four
+security headers. The key comes from `CPAMI_MANAGEMENT_KEY`, never an argument.
+
+```sh
+CPAMI_MANAGEMENT_KEY=… go run ./tools/smoke                  # http://127.0.0.1:8099
+CPAMI_MANAGEMENT_KEY=… go run ./tools/smoke -base https://…   # a deployment
+```
+
+It exits 1 on any failure and 2 on a bad invocation.
+
 ## Release
 
 A tag `vX.Y.Z` is the release: `git-changelog` refuses a tag whose
