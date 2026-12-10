@@ -33,14 +33,14 @@ answer is a `curl`, and an item that needs an access I do not have is marked
       rate-limit header is only the fallback (#122, #123). The "what changed"
       answer (#109, #110) was nothing: the old code read only the header, so a
       restart made codex read "no request has used this account".
-      **The "live lanes" half is not met, and is the owner's:** the plan payload
-      has `lanes_total: 6` and `lanes: null`, so no per-lane state is shown. It
-      needs the OpenScale device sign-in (`POST
-      /dashboard/api/openscale/session` answers a pending code, `409` while one
-      is outstanding), and approving it in a browser is the owner's.
-- [x] The cookie is `Secure` behind TLS, the page carries no secret, an
-      unauthenticated request gets only the login card, and no header or log leaks an
-      account identity.
+      **The open scale lanes are met, and I was reading the wrong field:**
+      `GET /dashboard/api/accounts` carries them in `capacity`, not in the
+      plan: `{"lanes_total":6,"concurrency":{"known":true,"in_use":0,
+      "source":"provider"}}`. So the earlier "live lanes are not met" was
+      mine, not the machine's: `plan.lanes` does not exist in the payload
+      (`Plan` has no `Lanes` field, `accounts.go:96`), so reading it always
+      answered `null`; the session reports `signed-in`, and the provider's own
+      `in_use` is what the dashboard shows.
       **Proven on the public name, this run:** the login sets
       `cpami_session=<token>; Path=/; Max-Age=43200; HttpOnly; Secure;
       SameSite=Strict`; the unauthenticated page is `401`, 3,938 bytes, holding
