@@ -27,6 +27,20 @@
 <div id="accounts-head" class="head-text">
   <h1>Accounts</h1>
   <p>{{$b.Ready .Snapshot.Accounts}} of {{len .Snapshot.Accounts}} can take work now. Ready accounts come first; each name opens its panel on the dashboard.</p>
+  {{with .Routing}}
+  <p class="routing-line">
+    <span>Routing</span>
+    {{if .Strategy}}
+    <select class="routing-select" aria-label="The gateway's dispatch strategy">
+      {{range .Allowed}}<option value="{{.}}"{{if eq . $.Routing.Strategy}} selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <button type="button" class="ctl" data-do="routing-save">Save</button>
+    <span class="routing-msg" role="status" aria-live="polite"></span>
+    {{else}}
+    <span class="quiet">not reported</span>
+    {{end}}
+  </p>
+  {{end}}
 </div>
 {{end}}
 

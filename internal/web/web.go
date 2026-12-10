@@ -285,10 +285,17 @@ func (w *Web) page(rw http.ResponseWriter, r *http.Request, name string) {
 	// SignedIn picks the top bar's and the footer's action: "Sign out" with a
 	// valid session, "Sign in" without one. It reads the cookie alone, so it is
 	// right on every page load, whatever the gate let through, and after a restart.
+	// The routing control is on the Accounts page only, and its read must not
+	// fail the page: a gateway that does not answer it shows "not reported".
+	var routing accounts.Routing
+	if name == "accounts.html" || name == "fragment-accounts" {
+		routing, _ = w.reg.Routing(r.Context())
+	}
 	data := struct {
 		Snapshot accounts.Snapshot
 		SignedIn bool
-	}{Snapshot: snap, SignedIn: signedIn(r, w.reg.GatewayKey)}
+		Routing  accounts.Routing
+	}{Snapshot: snap, SignedIn: signedIn(r, w.reg.GatewayKey), Routing: routing}
 	var body bytes.Buffer
 	if err := w.tpl.ExecuteTemplate(&body, name, data); err != nil {
 		http.Error(rw, "the page could not be rendered", http.StatusInternalServerError)
