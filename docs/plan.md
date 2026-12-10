@@ -65,7 +65,12 @@ refuses SSH with both keys in `~/.ssh`.
 - [ ] **P0.3** If a proxy is in front: route `/dashboard` → the homelab tunnel
       (`ssh -R 8099`) or a CPAMI container, with TLS and the same cookie domain.
       **Prepared, not applied:** both proxy snippets and the tunnel fallback are in
-      `deploy/PUBLIC-ROUTE.md`.
+      `deploy/PUBLIC-ROUTE.md`, and the specific one is `deploy/VPS-ROUTE.md`:
+      the stack already sends `*.homelab…` through `homelab-tunnel` to the Pi, so
+      `ai.homelab…` is inside that wildcard and a **more specific**
+      `Host(ai.homelab…) && PathPrefix(/dashboard)` route shadows only that path
+      while the gateway keeps `/v0/*` on the same host. It needs an image, which
+      `.github/workflows/image.yml` now pushes to `ghcr.io/antimatter-studios/cpami`.
       **A second path was built instead of waiting:** `serve --tls-cert`/
       `--tls-key` (or `CPAMI_TLS_CERT`/`CPAMI_TLS_KEY`) terminates TLS in
       CPAMI itself, so a host with a certificate needs no proxy. Proven with a
