@@ -494,6 +494,22 @@ verifiable now.
         list of five. So the write is `PATCH /v8/management/config` against the
         **v8 tree** (`access`), and `plugins` is not a top-level key there —
         which is the one shape still to pin down before writing a policy.
+      - **The write path is the plugin's own route, not the config tree** (read
+        this run):
+        ```
+        GET /v8/management/config/access    -> {"api-keys": [...]}  (no plugins)
+        GET /v8/management/config/plugins   -> 404 {"error":"not_found"}
+        GET /v8/management/plugins          -> {"plugins_enabled":false,"plugins_dir":"plugins","plugins":[]}
+        GET /v8/management/plugins/key-model-access          -> 404
+        GET /v8/management/plugins/key-model-access/config   -> 404
+        ```
+        So the v8 config tree has no `plugins` section at all — plugin state is
+        its own resource, `POST /v8/management/plugins/store/<id>/install` per the
+        doc, and the policy is then written through the installed plugin's own
+        management route (the store entry advertises a "Management-key-protected
+        settings UI"). Those 404s are the plugin not being installed, not the
+        route being absent — which is why the order has to be install, then
+        configure, then the keys are filtered.
       - **Why it waits:** it is third-party code loaded into the request path and a
         restart of the gateway all agents use. That is the owner's decision, not a
         scheduled run's.
