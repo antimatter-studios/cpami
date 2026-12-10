@@ -63,7 +63,7 @@ func TestBareCommandMasksTheKey(t *testing.T) {
 	if strings.Contains(out.String(), "SECRET-VALUE") {
 		t.Errorf("the info screen printed the key:\n%s", out.String())
 	}
-	if !strings.Contains(out.String(), "SECR********") {
+	if !strings.Contains(out.String(), "SECR****") {
 		t.Errorf("the info screen must show the key masked like config get:\n%s", out.String())
 	}
 	if !strings.Contains(out.String(), "http://gw") {

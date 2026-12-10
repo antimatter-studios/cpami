@@ -368,15 +368,20 @@ func (f *File) Show() []Setting {
 // enough to tell two keys apart, far too few to use one.
 const maskKeep = 4
 
-// Mask hides a secret: its first four characters, then one * for each of the
-// rest. A secret too short to give away only a small part of (eight characters
-// or fewer) is all stars.
+// maskStars is the fixed run after the readable prefix, so the mask never says
+// how long a secret is: one * per remaining character turned a 64-character key
+// into sixty stars, which is a length disclosure on a screen anyone can see.
+const maskStars = "****"
+
+// Mask hides a secret: its first four characters, then a fixed four stars. A
+// secret too short to give away only a small part of (eight characters or
+// fewer) is all stars.
 func Mask(secret string) string {
 	r := []rune(secret)
 	if len(r) <= 2*maskKeep {
 		return strings.Repeat("*", len(r))
 	}
-	return string(r[:maskKeep]) + strings.Repeat("*", len(r)-maskKeep)
+	return string(r[:maskKeep]) + maskStars
 }
 
 // Getenv layers the file under getenv: a CPAMI_* name the environment leaves
