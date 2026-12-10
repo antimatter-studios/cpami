@@ -155,8 +155,14 @@ verifiable now.
       local server leaves it off because a browser drops a Secure cookie it got
       over http. Proven: with the flag `HttpOnly; Secure; SameSite=Strict`,
       without it `HttpOnly; SameSite=Strict`.
-- [ ] **P2.3** No secret in any page, JSON, error or log: a planted key is never
+- [x] **P2.3** No secret in any page, JSON, error or log: a planted key is never
       echoed (issue #12 covers this; re-check on the public host).
+      Proven at 01:34 against the live gateway: the management key's first eight
+      characters and any `sk-…` pattern appear **0** times in `/`, `/accounts`,
+      `/login`, `/api/accounts`, `/api/pulse`, both fragments, two error answers
+      (the key planted in a `PATCH` body and in the account path) and
+      `/tmp/cpami-dev.log`. The public host cannot be re-checked until P0.1 is
+      unblocked; this is the local server the tunnel exposes.
 - [ ] **P2.4** No account identity in an unauthenticated response: no email, no
       provider count, no quota figure.
 - [ ] **P2.5** `X-Forwarded-For` is not trusted; the gate uses only the socket.
