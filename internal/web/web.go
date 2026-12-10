@@ -42,6 +42,9 @@ type Web struct {
 	auth   *reauth.Client
 	signin *accounts.Login // the OpenScale device sign-in; see openscale.go
 
+	// limit is the per-caller budget on the login form; see ratelimit.go.
+	limit *limiter
+
 	// secureCookies marks the session cookie Secure even when the request arrived
 	// over plain HTTP, because a TLS proxy in front of CPAMI terminates the TLS
 	// and this process only ever sees http.
@@ -153,6 +156,7 @@ func readOnly(method string) bool {
 func New(reg *accounts.Registry) *Web {
 	return &Web{
 		reg:    reg,
+		limit:  newLimiter(loginLimit, loginWindow),
 		auth:   &reauth.Client{GatewayURL: reg.GatewayURL, Key: reg.GatewayKey},
 		signin: accounts.NewLogin(reg),
 		tpl: template.Must(template.New("").Funcs(template.FuncMap{
