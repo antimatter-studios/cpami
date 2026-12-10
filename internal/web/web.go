@@ -41,7 +41,17 @@ type Web struct {
 	gate   gate
 	auth   *reauth.Client
 	signin *accounts.Login // the OpenScale device sign-in; see openscale.go
+
+	// secureCookies marks the session cookie Secure even when the request arrived
+	// over plain HTTP, because a TLS proxy in front of CPAMI terminates the TLS
+	// and this process only ever sees http.
+	secureCookies bool
 }
+
+// SecureCookies marks the session cookie Secure regardless of the transport. A
+// deployment behind a TLS proxy sets it; a plain-HTTP server leaves it off,
+// because a browser drops a Secure cookie it received over http.
+func (w *Web) SecureCookies(on bool) { w.secureCookies = on }
 
 // sessionCookie is the browser's session: a token signed with the management key
 // (see session.go), never the key itself, so a cookie that leaks cannot be used

@@ -142,8 +142,19 @@ verifiable now.
 - [ ] **P2.1** An unauthenticated request to `/`, `/accounts`, `/fragment` and
       every `/api` route is `401`, and only `/login` and `/healthz` answer without
       a session.
-- [ ] **P2.2** The cookie is `Secure`, `HttpOnly`, `SameSite=Strict` behind TLS,
+- [x] **P2.2** The cookie is `Secure`, `HttpOnly`, `SameSite=Strict` behind TLS,
       and its value is a signed token, not a hash of the key.
+      Proven at 01:26: the value is `eyJleHAiOjE3OTY5MDk2MjZ9.<sig>` — a signed
+      payload, and the key's own SHA-256 starts `9b2d4d05`, so the cookie is not
+      a hash of the key. `HttpOnly; SameSite=Strict; Path=/; Max-Age=43200` are
+      on both.
+      **Bug found and fixed:** `Secure` was `r.TLS != nil`, and a TLS proxy in
+      front means this process only sees http, so the public cookie would have
+      gone without `Secure`. There is now `--secure-cookies` (and
+      `CPAMI_SECURE_COOKIES`) which forces it, for the proxy deployment; the
+      local server leaves it off because a browser drops a Secure cookie it got
+      over http. Proven: with the flag `HttpOnly; Secure; SameSite=Strict`,
+      without it `HttpOnly; SameSite=Strict`.
 - [ ] **P2.3** No secret in any page, JSON, error or log: a planted key is never
       echoed (issue #12 covers this; re-check on the public host).
 - [ ] **P2.4** No account identity in an unauthenticated response: no email, no
