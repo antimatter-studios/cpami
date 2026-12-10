@@ -496,11 +496,20 @@
         var doc = new DOMParser().parseFromString(html, 'text/html');
         // Swapped-in meters must not replay the reveal.
         root.classList.add('settled');
+        // A swap replaces the region, so an element inside it loses focus.
+        // Remember the focused element's key and give it back afterwards, with
+        // no scroll jump: a person reading the board keeps their place.
+        var active = document.activeElement;
+        var key = active && active.getAttribute('data-focus-key');
         // Swap every region the fragment carries, by id; nothing else moves.
         Array.prototype.forEach.call(doc.querySelectorAll('[id]'), function (next) {
           var now = document.getElementById(next.id);
           if (now && !next.parentElement.closest('[id]')) now.replaceWith(next);
         });
+        if (key) {
+          var again = document.querySelector('[data-focus-key="' + key.replace(/"/g, '\\"') + '"]');
+          if (again) again.focus({ preventScroll: true });
+        }
         offline.hidden = true;
       }).catch(function () {
         offline.hidden = false;
