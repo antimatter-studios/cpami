@@ -182,6 +182,12 @@ const (
 
 // Account is one credential, whichever backend it came from.
 type Account struct {
+	// Requests and RequestsWindow are the gateway's own per-10-minute counts:
+	// how many requests the account served in its latest bucket, and which
+	// bucket that was ("03:30-03:40"). Empty when the gateway reports none.
+	Requests       int    `json:"requests,omitempty"`
+	RequestsWindow string `json:"requests_window,omitempty"`
+
 	ID          string     `json:"id"`
 	Provider    string     `json:"provider"`
 	Kind        Kind       `json:"kind"`

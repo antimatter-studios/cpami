@@ -259,9 +259,16 @@ verifiable now.
       `gateway v8.1.17, latest v8.1.20`. The in-flight count has no route
       (`/in-flight` -> `404`), and an update button is not a route CPAMI should
       call.
-      **Remaining:** #14 (the 360 capture note, already written into the history),
-      #18 (provider usage endpoints), #19 (per-account request history),
-      #20 (model rules), #21 (plugins).
+      **#18 blocked:** no route reaches a provider's usage endpoint
+      (`quota/providers` -> `{"providers":[]}`, `quota/fetch` with the claude
+      index -> `501 no quota provider available for credential`, `/usage` and
+      `/credential/usage` -> `404`, and the source has no such URL).
+      **#19 done:** `Account.Requests` and `RequestsWindow` from the newest
+      `recent_requests` bucket, shown under the provider name
+      (`0 requests in 12:10-12:20` live; a fixture with two buckets takes the
+      newest, not the sum).
+      **Remaining:** #14 (done in the history), #20 (model rules),
+      #21 (plugins).
 
 ## Rules for each run
 

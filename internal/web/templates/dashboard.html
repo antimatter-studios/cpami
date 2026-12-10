@@ -46,6 +46,7 @@
         <th scope="row">
           <a class="prov-link" data-focus-key="prov-{{.ID}}" href="/#acct-{{anchor .ID}}">{{provider .ID}}</a>
           <span class="sub">{{if eq .Kind "api-key"}}API key{{else if eq .Kind "subscription"}}Subscription{{else}}{{.Kind}}{{end}}{{with .Email}}, {{.}}{{end}}</span>
+          {{if .RequestsWindow}}<span class="sub">{{.Requests}} requests in {{.RequestsWindow}}</span>{{end}}
         </th>
         <td>
         {{if eq .Quota.Kind "window"}}{{with .Quota.Window}}

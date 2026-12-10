@@ -153,7 +153,12 @@ func (r *Registry) gatewayList(ctx context.Context) ([]Account, error) {
 			Status         string `json:"status"`
 			StatusMessage  string `json:"status_message"`
 			NextRetryAfter string `json:"next_retry_after"`
-			Cooldowns      []struct {
+			RecentRequests []struct {
+				Time    string `json:"time"`
+				Success int    `json:"success"`
+				Failed  int    `json:"failed"`
+			} `json:"recent_requests"`
+			Cooldowns []struct {
 				Scope            string `json:"scope"`
 				Reason           string `json:"reason"`
 				ModelKey         string `json:"model_key"`
@@ -189,6 +194,7 @@ func (r *Registry) gatewayList(ctx context.Context) ([]Account, error) {
 			authIndex:   f.AuthIndex,
 			Quota:       Quota{Kind: QuotaUnknown, Reason: "gateway returned no quota signals"},
 		}
+		a.Requests, a.RequestsWindow = lastBucket(f.RecentRequests)
 		// The gateway records the provider's own "usage limit reached"
 		// message, which names the window length. It is the only place that
 		// says how long the window is, so the label is the provider's.
@@ -247,6 +253,21 @@ func statusMessageWindow(msg string) string {
 		return ""
 	}
 	return strconv.FormatInt(m.LimitWindowMinutes, 10)
+}
+
+// lastBucket is the request count of the newest 10-minute bucket the gateway
+// reports, with that bucket's label. A gateway that reports none leaves both
+// zero, so the page says nothing rather than inventing a count.
+func lastBucket(bs []struct {
+	Time    string `json:"time"`
+	Success int    `json:"success"`
+	Failed  int    `json:"failed"`
+}) (int, string) {
+	if len(bs) == 0 {
+		return 0, ""
+	}
+	b := bs[len(bs)-1]
+	return b.Success + b.Failed, b.Time
 }
 
 // cooldownsOf keeps every cooldown the gateway recorded, with its reason and its
