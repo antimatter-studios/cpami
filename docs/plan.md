@@ -434,6 +434,13 @@ verifiable now.
         `claude-opus-*` and `200` on `claude-sonnet-*`, with the catalog under
         `GET /v1/models` no longer listing Opus. The request-time check is the
         boundary; the catalog is ergonomics.
+      - **The artifact is prepared and verified this run**, so applying it is a
+        copy, not a discovery: `LTbinglingfeng/key-model-access` `v0.2.2`,
+        `key-model-access_0.2.2_linux_amd64.zip` 2,183,826 bytes, sha256
+        `e3e723d826bf61b22d73dda388876209daa26d5bcec1a4a8fb8b976bddb3a79a`
+        (matches its `checksums.txt`), and the zip holds one file,
+        `key-model-access.so`, 5,270,024 bytes, `ELF 64-bit LSB shared object,
+        x86-64` — the platform the gateway pod runs.
       - **Why it waits:** it is third-party code loaded into the request path and a
         restart of the gateway all agents use. That is the owner's decision, not a
         scheduled run's.
