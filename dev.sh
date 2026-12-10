@@ -7,8 +7,10 @@
 # CPAMI_GATEWAY_URL may also come from the config file (gateway-url).
 #   PORT=8098 ./dev.sh
 #
-# The management key is read from Trove, so nothing secret lives in this repo or
-# the shell. OpenRouter and OpenScale need no key here: the gateway reads them.
+# Nothing secret lives in this script: the management key comes from the config
+# file (management-key) or from CPAMI_MANAGEMENT_KEY in your environment, and
+# CPAMI reads it the same way `serve` does. OpenRouter and OpenScale need no key
+# here: the gateway reads them.
 # Every request except /healthz needs "Authorization: Bearer $CPAMI_MANAGEMENT_KEY"
 # (a read from the loopback interface is exempt, so the browser page needs none).
 set -eu
@@ -21,15 +23,6 @@ if [ -z "$CPAMI_GATEWAY_URL" ]; then
   exit 1
 fi
 export CPAMI_GATEWAY_URL
-
-if [ -z "${CPAMI_MANAGEMENT_KEY:-}" ]; then
-  session=$(trove unlock "$HOME/Library/CloudStorage/DiskJockey-homelab/docs/christhomas.kdbx" --env 2>/dev/null |
-    sed -n 's/^export TROVE_SESSION=//p')
-  value=$(TROVE_SESSION="$session" trove show --attr management --show-protected homelab/cliproxyapi 2>/dev/null | tr -d '\n')
-  unset session
-  CPAMI_MANAGEMENT_KEY=${value#management:}
-  export CPAMI_MANAGEMENT_KEY
-fi
 
 PATH="$HOME/go/bin:$PATH"
 export PATH
