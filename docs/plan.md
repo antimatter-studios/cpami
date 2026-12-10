@@ -63,6 +63,12 @@ refuses SSH with both keys in `~/.ssh`.
       `deploy/PUBLIC-ROUTE.md`.
 - [ ] **P0.4** Once routed: `curl -si https://…/dashboard` returns `401` and the
       sign-in card, and `curl -si https://…/healthz` returns `200`.
+      **Checked at 05:35 and still 404, at the route level:** `tools/smoke`
+      against `…/dashboard` fails its first check with `404`, and both open paths
+      answer `404`:
+      `GET …/dashboard/healthz` -> `404`, `GET …/dashboard/login` -> `404`. So
+      every check fails for the same reason — there is no route — not for a
+      contract mismatch.
 
 ## Phase 1 — local parity against the live gateway
 
