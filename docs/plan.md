@@ -105,8 +105,17 @@ verifiable now.
       stays unproven live and is covered by the fixture tests in
       `internal/web/accounts_actions_test.go` (the exact gateway call, the
       confirm, and the 501 for an API-key account).
-- [ ] **P1.5** The sign-in: `/login` with the key, the session survives a restart,
+- [x] **P1.5** The sign-in: `/login` with the key, the session survives a restart,
       `/logout` clears it, a 401 on a write goes to the login page.
+      Proven at 00:52: `POST /login` with the key -> `303` and a cookie; the cookie
+      reads `/api/accounts` (`200`) and writes (`PATCH {"disabled":false}` -> `200`).
+      The process was killed and `dev.sh` restarted a new one (pid `80390` ->
+      `84734`), and **the same cookie still reads `200`** — the token is signed,
+      not held in memory. A forged cookie (`eyJleHAiOjk5OTk5OTk5OTl9.bogus`) is
+      `401`. `POST /logout` -> `303`, and then a write is `401` and `/` is the
+      login form. The browser redirect on 401 is the page's own `call` helper
+      (`location.assign('/login')`), covered by `TestNothingIsExempt` and the
+      page as it was in P1.3.
 - [ ] **P1.6** OpenScale: the device flow, live lanes, sign out.
 - [ ] **P1.7** The pulse: `/api/pulse` answers, the number moves, a failed poll
       keeps the last drawing.
