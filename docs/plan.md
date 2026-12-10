@@ -53,8 +53,15 @@ refuses SSH with both keys in `~/.ssh`.
 The gateway answered `200` at the start of this plan, so everything here is
 verifiable now.
 
-- [ ] **P1.1** `cpami account list` on the live gateway: four accounts, typed
+- [x] **P1.1** `cpami account list` on the live gateway: four accounts, typed
       quotas, `source` gateway for all four, `status` correct.
+      Proven at `2026-12-09T23:59:37Z`: claude `window` ready, openrouter
+      `credits` ready, openscale `plan` ready, codex `unknown`/`unreported`
+      (`quota not reported: gateway returned no quota signals`), and
+      `next --type opencode` is `openscale:account`.
+      Finding: codex lost its quota signals when the gateway came back, so it
+      reads `unreported` rather than `closed`. Either it needs a re-login or the
+      gateway has to report its window again; that is P1.4/P1.6 work.
 - [ ] **P1.2** `cpami next` and `pick`: one answer, the `--account` override, 3
       when nothing is usable.
 - [ ] **P1.3** The pages: `/` and `/accounts` render every account, no overflow at
