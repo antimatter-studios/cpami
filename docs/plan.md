@@ -46,14 +46,21 @@ refuses SSH with both keys in `~/.ssh`.
 
 - [ ] **P0.1** Ask for one of: SSH access to the VPS, the reverse-proxy config, or
       a gateway route that forwards `/dashboard`. Nothing can be published without one.
-      **Blocked at 01:17**, retried each run:
+      **The handoff is exact** (`deploy/PUBLIC-ROUTE.md`): a Caddy site block or
+      an nginx `location`, the prefix stripped, `CPAMI_SECURE_COOKIES=1`, and the
+      four verification commands with their expected answers.
+      **Blocked at 01:17**, retried each run (last at 05:20):
       `GET https://ai.homelab.antimatter-studios.com/dashboard` -> `404`,
       `ssh chris@158.220.100.6` -> `Permission denied (publickey,password)`,
       `ssh chris@213.136.70.151` -> the same.
 - [ ] **P0.2** If the gateway can host it: confirm its routing/static support and
       add `/dashboard` → CPAMI. The gateway is the owner's; a change there is his call.
+      **Prepared, not applied:** the exact config is in `deploy/PUBLIC-ROUTE.md`;
+      applying it needs the VPS.
 - [ ] **P0.3** If a proxy is in front: route `/dashboard` → the homelab tunnel
       (`ssh -R 8099`) or a CPAMI container, with TLS and the same cookie domain.
+      **Prepared, not applied:** both proxy snippets and the tunnel fallback are in
+      `deploy/PUBLIC-ROUTE.md`.
 - [ ] **P0.4** Once routed: `curl -si https://…/dashboard` returns `401` and the
       sign-in card, and `curl -si https://…/healthz` returns `200`.
 
