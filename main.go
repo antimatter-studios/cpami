@@ -214,6 +214,9 @@ func serve(args []string, stdout, stderr io.Writer, getenv func(string) string) 
 	}
 	reg := accounts.NewRegistry()
 	reg.ConfigureFromEnv(conf)
+	// The provider's own usage endpoint answers through the gateway, so a
+	// credential with no rate-limit headers still shows its quota.
+	reg.AskProviders = true
 	webSecure := *secureCookies || conf("CPAMI_SECURE_COOKIES") != ""
 	if *gateway != "" {
 		reg.GatewayURL = *gateway

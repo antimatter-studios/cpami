@@ -61,8 +61,8 @@ func readClaudeUsage(body []byte) (Quota, bool) {
 		Label:               "7-day window",
 		UsedPercentage:      used,
 		RemainingPercentage: maxf(0, 100-used),
-		ResetAt:             epoch(stamp(out.SevenDay.ResetsAt).Format(time.RFC3339)),
-		ObservedAt:          time.Now().UTC().Truncate(time.Second),
+		ResetAt:             out.SevenDay.ResetsAt,
+		ObservedAt:          time.Now().UTC().Format(time.RFC3339),
 	}}, true
 }
 
@@ -86,9 +86,9 @@ func readCodexUsage(body []byte) (Quota, bool) {
 	if p.LimitWindowSecond > 0 {
 		minutes = strconv.FormatInt(p.LimitWindowSecond/60, 10)
 	}
-	var reset time.Time
+	reset := ""
 	if p.ResetAt > 0 {
-		reset = time.Unix(p.ResetAt, 0).UTC()
+		reset = time.Unix(p.ResetAt, 0).UTC().Format(time.RFC3339)
 	}
 	used := *p.UsedPercent
 	return Quota{Kind: QuotaWindow, Window: &Window{
@@ -98,7 +98,7 @@ func readCodexUsage(body []byte) (Quota, bool) {
 		RemainingPercentage: maxf(0, 100-used),
 		ResetAt:             reset,
 		WindowMinutes:       minutes,
-		ObservedAt:          time.Now().UTC().Truncate(time.Second),
+		ObservedAt:          time.Now().UTC().Format(time.RFC3339),
 	}}, true
 }
 

@@ -583,6 +583,9 @@
   // The page never holds the management key: these calls carry no credentials.
   (function () {
     function call(method, url, body) {
+      // Every call goes through the mount the page itself was served from, so
+      // the panels work at / and at /dashboard with one build.
+      url = BASE + url;
       var opts = { method: method, cache: 'no-store', headers: { 'Accept': 'application/json' } };
       if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
       return fetch(url, opts).then(function (r) {
