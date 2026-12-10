@@ -312,6 +312,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	var body any
 	failure := "fixture failure"
 	switch p := r.URL.Path; {
+	case p == "/v0/management/plugins":
+		key, status = ManagementKey, st.GatewayStatus
+		body = map[string]any{"plugins_enabled": false, "plugins_dir": "plugins", "plugins": []any{}}
+	case p == "/v0/management/plugin-store":
+		key, status = ManagementKey, st.GatewayStatus
+		body = map[string]any{"plugins": []map[string]any{
+			{"id": "official/a", "name": "A", "version": "1.0.0", "installed": false},
+			{"id": "official/b", "name": "B", "version": "2.0.0", "installed": true, "configured": true, "enabled": true, "installed_version": "2.0.0", "update_available": true},
+		}}
 	case p == "/v0/management/oauth-excluded-models":
 		key, status = ManagementKey, st.GatewayStatus
 		body = map[string]any{"oauth-excluded-models": map[string][]string{"claude": {"claude-fable-5", "claude-sonnet-5"}}}
