@@ -95,11 +95,17 @@ refuses SSH with both keys in `~/.ssh`.
       login cookie `HttpOnly; Secure; SameSite=Strict`,
       `/dashboard/accounts` `200` with it, and `tools/smoke -base
       https://ai.homelab…/dashboard` -> **41 checks, 0 failed**.
-- [ ] **P0.2** If the gateway can host it: confirm its routing/static support and
+- [x] **P0.2** If the gateway can host it: confirm its routing/static support and
       add `/dashboard` → CPAMI. The gateway is the owner's; a change there is his call.
-      **Prepared, not applied:** the exact config is in `deploy/PUBLIC-ROUTE.md`;
-      applying it needs the VPS.
-- [ ] **P0.3** If a proxy is in front: route `/dashboard` → the homelab tunnel
+      **Not taken, and nothing in the gateway changed** — proven on the cluster:
+      `kubectl get ingress -n cli-proxy-api cli-proxy-api-public` still lists
+      exactly `/v1`, `/v1beta`, `/openai`, `/backend-api`, `/healthz`,
+      `/management.html`, `/v0/management` and `/v8/management`, while the `cpami`
+      Ingress lists only `/dashboard` on the same host. On the public name those
+      answer `200` (`/healthz`), `401` (`/v0/management/auth-files`,
+      `/v1/models`) and `200` (CPAMI at `/dashboard/healthz`). Closed as "not
+      the path we took", not as applied.
+- [x] **P0.3** If a proxy is in front: route `/dashboard` → the homelab tunnel
       (`ssh -R 8099`) or a CPAMI container, with TLS and the same cookie domain.
       **Done instead by P0.1:** the change is on the **homelab server**
       (`deploy/HOMELAB-ROUTE.md`, applied as `deploy/HOMELAB-APPLIED.md`),
@@ -134,8 +140,13 @@ refuses SSH with both keys in `~/.ssh`.
       cookie `Secure` by itself (no `CPAMI_SECURE_COOKIES`), and
       `tools/smoke -insecure` -> **41 checks, 0 failed**. `-insecure` was added
       to the smoke for exactly that case.
-- [ ] **P0.4** Once routed: `curl -si https://…/dashboard` returns `401` and the
+- [x] **P0.4** Once routed: `curl -si https://…/dashboard` returns `401` and the
       sign-in card, and `curl -si https://…/healthz` returns `200`.
+      **Proven, this run:** `GET /dashboard` -> `301` to `/dashboard/`;
+      `GET /dashboard/` with `Accept: text/html` -> `401` with
+      `<form method="post" action="/dashboard/login">` and `name="key"`;
+      `GET /dashboard/healthz` -> `200`; `GET /healthz` -> `200`. The `404`s
+      recorded below were the missing route, which P0.1 added.
       **Checked at 05:35 and still 404, at the route level:** `tools/smoke`
       against `…/dashboard` fails its first check with `404`, and both open paths
       answer `404`:
