@@ -203,6 +203,55 @@ func New(reg *accounts.Registry) *Web {
 			return part / total * 100
 		},
 		"board": newBoard,
+		// has tells a joined account from one the plugin did not name: a missing
+		// map key indexes to a zero struct, which a template cannot tell from
+		// "this account had no traffic".
+		// stamp is a timestamp as a person reads it, in UTC, which is the zone
+		// every other time on the page is in. An absent or unparsable value is
+		// a dash, not "now" and not an empty cell.
+		"stamp": func(v string) string {
+			if v == "" {
+				return "—"
+			}
+			if t, err := time.Parse(time.RFC3339, v); err == nil {
+				return t.UTC().Format("2006-01-02 15:04:05")
+			}
+			return "—"
+		},
+		"has": func(m map[string]accounts.AccountKeys, key string) bool {
+			_, ok := m[key]
+			return ok
+		},
+		// spark turns one key's hourly counts into a polyline, scaled to the
+		// box it is drawn in. An empty series draws nothing, never a flat line
+		// at zero, so "no traffic" and "no data" stay different pictures.
+		"spark": func(values []int64, width, height float64) string {
+			if len(values) == 0 {
+				return ""
+			}
+			var max int64
+			for _, v := range values {
+				if v > max {
+					max = v
+				}
+			}
+			var b strings.Builder
+			// A little headroom top and bottom, so a flat series is a line in
+			// the middle rather than an edge that reads as a border.
+			const pad = 0.08
+			for i, v := range values {
+				x := 0.0
+				if len(values) > 1 {
+					x = float64(i) / float64(len(values)-1) * width
+				}
+				y := height * (1 - pad)
+				if max > 0 {
+					y = height*(1-pad) - float64(v)/float64(max)*height*(1-2*pad)
+				}
+				fmt.Fprintf(&b, "%.1f,%.1f ", x, y)
+			}
+			return strings.TrimSpace(b.String())
+		},
 		// anchor is a stable fragment id for an account, so a link from
 		// the dashboard keeps pointing at the same panel even when the
 		// order of the rows changes.
@@ -291,6 +340,8 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		w.settings(rw, r)
 	case r.URL.Path == "/api/routing":
 		w.routing(rw, r)
+	case r.URL.Path == "/api/usage":
+		w.usage(rw, r)
 	case r.URL.Path == "/api/pulse":
 		w.pulse(rw, r)
 	case r.URL.Path == "/api/pick" || r.URL.Path == "/api/next":
@@ -316,6 +367,19 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// sortByUsage orders accounts by the requests the plugin counted, most first.
+// Equal counts, and accounts with no usage, fall back to the typed id, so the
+// order is stable across two renders of the same numbers.
+func sortByUsage(as []accounts.Account, usage map[string]accounts.AccountKeys) {
+	sort.SliceStable(as, func(i, j int) bool {
+		ui, uj := usage[as[i].ID].Requests, usage[as[j].ID].Requests
+		if ui != uj {
+			return ui > uj
+		}
+		return as[i].ID < as[j].ID
+	})
+}
+
 // page renders the whole page, or with name "fragment" only the answer and the
 // board, which the page swaps in place every 20 seconds instead of reloading.
 func (w *Web) page(rw http.ResponseWriter, r *http.Request, name string) {
@@ -333,12 +397,31 @@ func (w *Web) page(rw http.ResponseWriter, r *http.Request, name string) {
 	if name == "accounts.html" || name == "fragment-accounts" {
 		routing, _ = w.reg.Routing(r.Context())
 	}
+	// Per key usage is the usage plugin's answer, joined to this page's accounts.
+	// It must never fail the page: a gateway without the plugin shows nothing
+	// there, which is the same answer as no traffic.
+	// The plugin reports per key against the gateway's credential handle, so the
+	// page joins that to the account the handle built. An account whose handle
+	// the plugin does not name, or a gateway without the plugin, shows nothing
+	// there rather than someone else's numbers.
+	usage := map[string]accounts.AccountKeys{}
+	if byHandle, errUsage := w.reg.KeyUsage(r.Context()); errUsage == nil {
+		usage = accounts.JoinUsage(snap, byHandle)
+	}
+	// The dashboard ranks by what is being spent, so the accounts in use are the
+	// ones a person sees first; an account the plugin has no traffic for keeps
+	// the readiness order at the end. The Accounts page keeps that order, since
+	// its own copy says ready ones come first.
+	if name == "dashboard.html" || name == "fragment-dashboard" {
+		sortByUsage(snap.Accounts, usage)
+	}
 	data := struct {
 		Snapshot accounts.Snapshot
 		SignedIn bool
 		Routing  accounts.Routing
 		Base     string
-	}{Snapshot: snap, SignedIn: signedIn(r, w.reg.GatewayKey), Routing: routing, Base: w.base}
+		Usage    map[string]accounts.AccountKeys
+	}{Snapshot: snap, SignedIn: signedIn(r, w.reg.GatewayKey), Routing: routing, Base: w.base, Usage: usage}
 	var body bytes.Buffer
 	if err := w.tpl.ExecuteTemplate(&body, name, data); err != nil {
 		http.Error(rw, "the page could not be rendered", http.StatusInternalServerError)

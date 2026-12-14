@@ -52,6 +52,12 @@ commands:
                                                    one-line summary, --json the account);
                                                    records nothing; exit 3 if none is usable
                                                    (pick is an alias)
+  usage    [--account ID] [--machine NAME] [--lines]
+                                                   per client key requests and tokens, as
+                                                   {as_of, reported, accounts[]}; --lines
+                                                   prints account, key, requests, tokens,
+                                                   last used; a gateway without the usage
+                                                   plugin answers reported:false
   health                                           ok, or the gateway error (exit 1)
   config   path | list [--reveal] | get [KEY] | set [KEY VALUE] | unset KEY
                                                    the local config file; exit 2 on an unknown key
@@ -125,6 +131,8 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		return r.offer(fmt.Sprintf("%q is not an account subcommand. Use one of:", args[1]), accountCommands)
 	case "next", "pick": // pick is the old name
 		return r.next(args[1:])
+	case "usage":
+		return r.usageCmd(args[1:])
 	case "health":
 		return r.health(args[1:])
 	case "policy":
