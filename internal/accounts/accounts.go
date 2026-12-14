@@ -79,6 +79,11 @@ type ModelUsage struct {
 	Tokens int64  `json:"tokens"`
 }
 
+// KeyHandle is the gateway's own handle for this account's credential, which is
+// what the usage plugin reports per key. It is the credential's file name, and it
+// stays out of the JSON: a caller addresses an account by its typed id.
+func (a Account) KeyHandle() string { return a.fileName }
+
 // Usage is a period's spend (OpenScale). CostUSD is zero when a plan covers it.
 type Usage struct {
 	Period       string       `json:"period,omitempty"`

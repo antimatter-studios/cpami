@@ -18,6 +18,7 @@ type choice struct{ value, about string }
 var commands = []choice{
 	{"account", "the accounts: list, quota, disable, enable, refresh, delete"},
 	{"next", "the account to use now (pick is the same)"},
+	{"usage", "requests per client key and per account, from the usage plugin"},
 	{"health", "check the gateway URL and management key"},
 	{"policy", "a filter's effect: check one model against allow and deny"},
 	{"config", "the local config file: path, get, set, unset, list"},

@@ -93,7 +93,7 @@
 {{define "board"}}
 {{$b := board .Snapshot.AsOf}}
 <div id="board">
-  <section class="accounts" aria-label="Accounts, the ones that can take work first">
+  <section class="accounts" aria-label="Accounts, the ones with the most traffic first">
     {{range $i, $a := .Snapshot.Accounts}}
     {{$cap := .Capacity}}
     {{$fill := 0.0}}{{$tick := -1.0}}{{$n := 1}}
@@ -263,6 +263,27 @@
       {{else}}
         <p class="reading">Quota not reported{{with .Quota.Reason}}: {{.}}{{end}}</p>
       {{end}}
+      </div>
+
+      {{/* Which client key spent this account, over the plugin's window. The
+           line colour matches its row below, so the graph and the numbers read
+           as one thing. */}}
+      <div class="keys">
+        <h3>Requests by key, 24 h</h3>
+        {{if has $.Usage .ID}}{{$u := index $.Usage .ID}}{{if $u.Keys}}
+        <svg class="keys-spark" viewBox="0 0 220 64" preserveAspectRatio="none" aria-hidden="true">
+          {{range $j, $k := $u.Keys}}<polyline class="k{{$j}}" points="{{spark $k.Hourly 220 64}}"/>{{end}}
+        </svg>
+        <div class="keys-axis" aria-hidden="true"><span>−24 h</span><span>now</span></div>
+        <table class="keys-table">
+          <thead><tr><th scope="col">key</th><th scope="col">requests</th><th scope="col">tokens</th><th scope="col">last used</th></tr></thead>
+          <tbody>
+          {{range $j, $k := $u.Keys}}<tr><td><span class="k"><i class="dot k{{$j}}"></i>{{$k.Machine}}</span></td><td>{{$k.Requests}}</td><td>{{$b.Num $k.Tokens}}</td><td class="time">{{stamp $k.LastUsed}}</td></tr>{{end}}
+            <tr class="total"><td>{{len $u.Keys}} keys</td><td>{{$u.Requests}}</td><td>{{$b.Num $u.Tokens}}</td><td class="time">{{stamp $u.LastUsed}}</td></tr>
+          </tbody>
+        </table>
+        {{else}}<p class="note">No traffic from a client key in the last 24 hours.</p>{{end}}
+        {{else}}<p class="note">Per-key usage not reported for this account.</p>{{end}}
       </div>
     </article>
     {{end}}
