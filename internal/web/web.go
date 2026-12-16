@@ -598,6 +598,20 @@ func (b boardView) Rel(v any) string {
 	return span(-d) + " ago"
 }
 
+// When says when a time is, in words and on the clock: "in 1 h 24 min
+// (Wed 16 Dec, 11:59Z)". A moment already past reads as the distance only.
+// The raw RFC3339 stays on the element's title, never in its sentence.
+func (b boardView) When(v any) string {
+	t, ok := b.at(v)
+	if !ok {
+		return ""
+	}
+	if t.After(b.now) {
+		return fmt.Sprintf("%s (%s, %s)", b.Rel(v), b.Day(v), b.Clock(v))
+	}
+	return b.Rel(v)
+}
+
 func span(d time.Duration) string {
 	h := int(d.Hours())
 	switch {
