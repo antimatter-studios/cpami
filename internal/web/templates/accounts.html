@@ -129,7 +129,7 @@
         <p class="kind">{{if eq .Kind "api-key"}}API key{{else if eq .Kind "subscription"}}Subscription{{else}}{{.Kind}}{{end}}</p>
         {{with .Email}}<p class="email">{{.}}</p>{{end}}
         {{if or (eq .Status "closed") (eq .Status "waiting")}}{{if $b.IsTime .BackAt}}
-        <p class="back">{{if $b.Future .BackAt}}Back {{$b.Rel .BackAt}}{{else}}Due back {{$b.Rel .BackAt}}{{end}}<span>{{.BackAt}}</span></p>
+        <p class="back">{{if $b.Future .BackAt}}Back {{$b.Rel .BackAt}}{{else}}Due back {{$b.Rel .BackAt}}{{end}}<span title="{{.BackAt}}">{{$b.Day .BackAt}}, {{$b.Clock .BackAt}}</span></p>
         {{else if .BackAt}}<p class="back">{{.BackAt}}</p>{{end}}{{end}}
         {{with .Warning}}<p class="warn">{{.}}</p>{{end}}
         {{if eq .Status "signed-out"}}
@@ -153,7 +153,7 @@
       {{if eq .Quota.Kind "window"}}
         {{with .Quota.Window}}
         {{$p := $b.Pace .}}
-        <p class="reading"><b>{{printf "%.0f%%" .UsedPercentage}}</b> used of {{.Label}}{{with .ResetAt}}, <span class="nb">resets {{.}}</span>{{end}}{{with .ObservedAt}}, <span class="nb">as of {{.}}</span> <span class="nb">({{$b.Rel .}})</span>{{end}}</p>
+        <p class="reading"><b>{{printf "%.0f%%" .UsedPercentage}}</b> used of {{.Label}}{{with .ResetAt}}, <span class="nb" title="{{.}}">resets {{$b.When .}}</span>{{end}}{{with .ObservedAt}}, <span class="nb" title="{{.}}">as of {{$b.Rel .}}</span>{{end}}</p>
         {{with $p}}
         <figure class="burn"{{with .Chunks}} style="--n: {{len .}}"{{end}}>
           <div class="plot">
