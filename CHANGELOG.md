@@ -6,6 +6,15 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.11] — 2026-12-16
+
+### Changed
+
+- **The window reading speaks in words.** "35% used of 7-day window, resets in
+  5 days 12 h (Mon 21 Dec, 23:21Z), as of just now" instead of raw RFC3339
+  timestamps; the exact timestamp stays on the element's `title`, and a panel's
+  back-at line names the day and the clock.
+
 ## [0.1.10] — 2026-12-14
 
 ### Added
@@ -247,6 +256,7 @@ recommendation of which account to use now.
   and no user database. The Kubernetes manifest mounts the config from a Secret and
   keeps the OpenScale token on an `emptyDir`.
 
-[Unreleased]: https://github.com/antimatter-studios/cpami/compare/v0.1.10...HEAD
+[Unreleased]: https://github.com/antimatter-studios/cpami/compare/v0.1.11...HEAD
+[0.1.11]: https://github.com/antimatter-studios/cpami/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/antimatter-studios/cpami/compare/v0.1.0...v0.1.10
 [0.1.0]: https://github.com/antimatter-studios/cpami/releases/tag/v0.1.0
