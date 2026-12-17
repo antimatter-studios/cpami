@@ -236,17 +236,16 @@ func (r *Registry) gatewayList(ctx context.Context) ([]Account, error) {
 				}}
 			}
 		}
-		// No headers means the gateway has not seen this credential's provider
-		// answer yet. Ask the provider for its own usage instead; the gateway
-		// makes the call, so CPAMI never holds the token.
-		// The provider's usage endpoint is the source, not a fallback: the
-		// headers above are a by-product of inference, so a credential that has
-		// not been used keeps an old reading, and one that has never been used
-		// keeps none. Ask the provider whenever it has such an endpoint, and
-		// keep the header only when the ask fails.
 		if r.AskProviders {
-			if q, ok := r.providerQuota(ctx, f.Provider, f.AuthIndex); ok {
-				a.Quota = q
+			q, failure := r.providerQuota(ctx, f.Provider, f.AuthIndex)
+			a.lastError = failure
+			if q.Window != nil {
+				pollTime, _ := time.Parse(time.RFC3339, q.Window.ObservedAt)
+				headerTime, _ := time.Parse(time.RFC3339, a.observedAt)
+				if failure == "" || a.Quota.Window == nil || !headerTime.After(pollTime) {
+					a.Quota = q
+					a.observedAt = q.Window.ObservedAt
+				}
 			}
 		}
 		// A credential the gateway has marked as not active, and that reports
