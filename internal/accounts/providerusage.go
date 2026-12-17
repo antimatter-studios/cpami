@@ -111,6 +111,7 @@ func (r *Registry) providerQuota(ctx context.Context, provider, authIndex string
 	}
 
 	r.usageMu.Lock()
+	r.loadLastKnownLocked()
 	previous := r.usage[authIndex]
 	if previous.ready != nil {
 		r.usageMu.Unlock()
@@ -143,8 +144,10 @@ func (r *Registry) providerQuota(ctx context.Context, provider, authIndex string
 	result := usageEntry{quota: quota, failed: failure, next: retryAt}
 	r.usageMu.Lock()
 	r.usage[authIndex] = result
+	save := r.noteLastKnownLocked(authIndex, result.quota, failure)
 	close(pending.ready)
 	r.usageMu.Unlock()
+	writeLastKnown(r.LastKnownFile, save)
 	return result.quota, result.failed
 }
 

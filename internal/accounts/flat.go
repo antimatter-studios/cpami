@@ -34,6 +34,10 @@ type Freshness struct {
 	Source     string  `json:"source"`
 	ObservedAt *string `json:"observed_at"`
 	LastError  *string `json:"last_error"`
+	// Stale is true when the last refresh failed: the quota is the last known
+	// reading, and ObservedAt says when it was last live.
+	Stale    bool    `json:"stale"`
+	FailedAt *string `json:"failed_at"`
 }
 
 type flatBlock struct {
@@ -59,6 +63,8 @@ func (a Account) MarshalJSON() ([]byte, error) {
 			Source:     a.Source,
 			ObservedAt: nonEmpty(a.observedAt),
 			LastError:  nonEmpty(a.lastError),
+			Stale:      a.stale,
+			FailedAt:   nonEmpty(a.failedAt),
 		},
 	}
 	if c := a.Quota.Credits; a.Quota.Kind == QuotaCredits && c != nil {

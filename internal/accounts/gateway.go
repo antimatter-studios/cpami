@@ -239,6 +239,10 @@ func (r *Registry) gatewayList(ctx context.Context) ([]Account, error) {
 		if r.AskProviders {
 			q, failure := r.providerQuota(ctx, f.Provider, f.AuthIndex)
 			a.lastError = failure
+			if failure != "" {
+				a.stale = true
+				a.failedAt = time.Now().UTC().Format(time.RFC3339)
+			}
 			if q.Window != nil {
 				pollTime, _ := time.Parse(time.RFC3339, q.Window.ObservedAt)
 				headerTime, _ := time.Parse(time.RFC3339, a.observedAt)

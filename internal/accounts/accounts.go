@@ -79,6 +79,18 @@ type ModelUsage struct {
 	Tokens int64  `json:"tokens"`
 }
 
+// Stale reports whether the last refresh failed, so the quota is the last known
+// reading and its observed_at says how old it is.
+func (a Account) Stale() bool { return a.stale }
+
+// RefreshError is why the last refresh failed, in words, or empty.
+func (a Account) RefreshError() string {
+	if !a.stale {
+		return ""
+	}
+	return a.lastError
+}
+
 // KeyHandle is the gateway's own handle for this account's credential, which is
 // what the usage plugin reports per key. It is the credential's file name, and it
 // stays out of the JSON: a caller addresses an account by its typed id.
@@ -208,10 +220,13 @@ type Account struct {
 	Cooldowns   []Cooldown `json:"cooldowns,omitempty"`
 	Warning     string     `json:"warning,omitempty"`
 
-	// observedAt and lastError feed the flat freshness block (see flat.go). They
-	// are not part of the typed model, so the template never branches on them.
+	// observedAt, lastError, stale and failedAt feed the flat freshness block
+	// (see flat.go). stale is set when the last provider refresh failed, so the
+	// quota on this row is the last known reading, not a live one.
 	observedAt string
 	lastError  string
+	stale      bool
+	failedAt   string
 
 	// concurrency is what an adapter read of the provider's live lane use; derive
 	// copies it into Capacity. Nil means the adapter did not ask.
@@ -266,10 +281,16 @@ type Registry struct {
 	// the gateway. serve sets it; a test that asserts which calls happen leaves it off.
 	AskProviders bool
 
+	// LastKnownFile is where the last good provider observation is kept, so a
+	// throttle or a restart does not erase the last reading. Empty means nothing
+	// is kept (a test, or no config file to sit beside).
+	LastKnownFile string
+
 	// usageMu guards usage, the provider answers kept for usageTTL, so a page
 	// and its fragment do not ask a provider on every load.
-	usageMu sync.Mutex
-	usage   map[string]usageEntry
+	usageMu     sync.Mutex
+	usage       map[string]usageEntry
+	knownLoaded bool
 }
 
 // Snapshot is one read of every account, with the shape a UI or an agent needs.

@@ -154,6 +154,7 @@
         {{with .Quota.Window}}
         {{$p := $b.Pace .}}
         <p class="reading"><b>{{printf "%.0f%%" .UsedPercentage}}</b> used of {{.Label}}{{with .ResetAt}}, <span class="nb" title="{{.}}">resets {{$b.When .}}</span>{{end}}{{with .ObservedAt}}, <span class="nb" title="{{.}}">as of {{$b.Rel .}}</span>{{end}}</p>
+        {{if $a.Stale}}<p class="note stale">Last known reading: the refresh failed ({{$a.RefreshError}}).{{with .ObservedAt}} Last live {{$b.Rel .}}.{{end}}</p>{{end}}
         {{with $p}}
         <figure class="burn"{{with .Chunks}} style="--n: {{len .}}"{{end}}>
           <div class="plot">

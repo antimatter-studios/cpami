@@ -20,6 +20,7 @@ func (r *Registry) ConfigureFromEnv(getenv func(string) string) {
 	r.GatewayKey = getenv("CPAMI_MANAGEMENT_KEY")
 	r.OpenScaleURL = getenv("CPAMI_OPENSCALE_URL")
 	r.SessionFile = SessionPath(getenv, runtime.GOOS)
+	r.LastKnownFile = LastKnownPath(getenv, runtime.GOOS)
 	if n, err := strconv.Atoi(getenv("CPAMI_OPENSCALE_LANES")); err == nil && n > 0 {
 		r.OpenScaleLanes = n
 	}
