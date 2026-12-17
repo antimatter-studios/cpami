@@ -6,6 +6,17 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.14] — 2026-12-17
+
+### Fixed
+
+- **The last known quota reading is an XDG cache file, not a path in the OS
+  tree.** `quota.json` is at `$XDG_CACHE_HOME/cpami/quota.json`, else
+  `~/.cache/cpami/quota.json` (`%LOCALAPPDATA%\cpami\quota.json` on Windows);
+  `CPAMI_CACHE_FILE` still names another path. `0.1.13` put it at
+  `/var/lib/cpami/quota.json` on the homelab; that service now has a real home
+  (`/var/lib/cpami`) instead of `/nonexistent`, so the default applies there too.
+
 ## [0.1.13] — 2026-12-17
 
 ### Added
@@ -278,7 +289,8 @@ recommendation of which account to use now.
   and no user database. The Kubernetes manifest mounts the config from a Secret and
   keeps the OpenScale token on an `emptyDir`.
 
-[Unreleased]: https://github.com/antimatter-studios/cpami/compare/v0.1.13...HEAD
+[Unreleased]: https://github.com/antimatter-studios/cpami/compare/v0.1.14...HEAD
+[0.1.14]: https://github.com/antimatter-studios/cpami/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/antimatter-studios/cpami/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/antimatter-studios/cpami/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/antimatter-studios/cpami/compare/v0.1.10...v0.1.11
