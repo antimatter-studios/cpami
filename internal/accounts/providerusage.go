@@ -22,12 +22,12 @@ import (
 // usageTTL is how long one provider's answer is reused.
 const usageTTL = 60 * time.Second
 
-// usageEntry is one cached answer. ok is false when the provider did not answer,
-// so a caller keeps its own reason for "no quota" rather than a blank one.
+// usageEntry keeps the last successful observation across failed refreshes.
 type usageEntry struct {
-	quota Quota
-	ok    bool
-	at    time.Time
+	quota  Quota
+	failed string
+	next   time.Time
+	ready  chan struct{}
 }
 
 // usageResource says where a provider publishes its own usage, and how to read it.
@@ -102,29 +102,60 @@ func readCodexUsage(body []byte) (Quota, bool) {
 	}}, true
 }
 
-// providerQuota asks the gateway to call the provider's usage endpoint, and keeps
-// the answer for usageTTL. It is only asked for a credential the gateway holds
-// an index for, and its second result is false when there is nothing to show.
-func (r *Registry) providerQuota(ctx context.Context, provider, authIndex string) (Quota, bool) {
+// providerQuota shares one refresh per credential. Concurrent account and picker
+// reads use the same result and do not spend a second request on the provider.
+func (r *Registry) providerQuota(ctx context.Context, provider, authIndex string) (Quota, string) {
 	endpoint, read := usageResource(provider)
 	if endpoint == "" || authIndex == "" || r.GatewayURL == "" {
-		return Quota{}, false
+		return Quota{}, ""
 	}
+
 	r.usageMu.Lock()
-	if e, ok := r.usage[authIndex]; ok && time.Since(e.at) < usageTTL {
+	previous := r.usage[authIndex]
+	if previous.ready != nil {
 		r.usageMu.Unlock()
-		return e.quota, e.ok
+		select {
+		case <-previous.ready:
+			r.usageMu.Lock()
+			result := r.usage[authIndex]
+			r.usageMu.Unlock()
+			return result.quota, result.failed
+		case <-ctx.Done():
+			return previous.quota, "provider quota read cancelled"
+		}
 	}
+	if time.Now().Before(previous.next) {
+		r.usageMu.Unlock()
+		return previous.quota, previous.failed
+	}
+	if r.usage == nil {
+		r.usage = map[string]usageEntry{}
+	}
+	pending := previous
+	pending.ready = make(chan struct{})
+	r.usage[authIndex] = pending
 	r.usageMu.Unlock()
 
+	quota, failure, retryAt := r.readProviderQuota(ctx, authIndex, endpoint, read)
+	if failure != "" {
+		quota = previous.quota
+	}
+	result := usageEntry{quota: quota, failed: failure, next: retryAt}
+	r.usageMu.Lock()
+	r.usage[authIndex] = result
+	close(pending.ready)
+	r.usageMu.Unlock()
+	return result.quota, result.failed
+}
+
+func (r *Registry) readProviderQuota(ctx context.Context, authIndex, endpoint string, read func([]byte) (Quota, bool)) (Quota, string, time.Time) {
 	var out struct {
-		StatusCode int `json:"status_code"`
-		// Body is the provider's answer as a JSON string, so it is decoded
-		// once more rather than treated as JSON in the gateway's own document.
+		StatusCode int         `json:"status_code"`
+		Header     http.Header `json:"header"`
+		// The provider's JSON is wrapped in a string by the gateway.
 		Body string `json:"body"`
 	}
-	// $TOKEN$ is the gateway's placeholder: it puts the credential's own token
-	// in the header, so CPAMI never holds it.
+	// The gateway substitutes its credential's token. CPAMI never holds it.
 	err := r.doJSON(ctx, http.MethodPost,
 		strings.TrimRight(r.GatewayURL, "/")+"/v0/management/api-call", r.GatewayKey,
 		map[string]any{
@@ -134,15 +165,32 @@ func (r *Registry) providerQuota(ctx context.Context, provider, authIndex string
 			"header":     map[string]string{"Authorization": "Bearer $TOKEN$"},
 		}, &out)
 
-	quota, ok := Quota{}, false
-	if err == nil && out.StatusCode == http.StatusOK {
-		quota, ok = read([]byte(out.Body))
+	now := time.Now()
+	next := now.Add(usageTTL)
+	switch {
+	case ctx.Err() != nil:
+		return Quota{}, "provider quota read cancelled", now
+	case err != nil:
+		return Quota{}, "provider quota request through the gateway failed", next
+	case out.StatusCode != http.StatusOK:
+		if out.StatusCode == http.StatusTooManyRequests {
+			if retryAt := usageRetryAt(out.Header.Get("Retry-After"), now); retryAt.After(next) {
+				next = retryAt
+			}
+		}
+		return Quota{}, "provider quota request returned HTTP " + strconv.Itoa(out.StatusCode), next
+	default:
+		if quota, ok := read([]byte(out.Body)); ok {
+			return quota, "", next
+		}
+		return Quota{}, "provider quota response did not contain a usage window", next
 	}
-	r.usageMu.Lock()
-	if r.usage == nil {
-		r.usage = map[string]usageEntry{}
+}
+
+func usageRetryAt(value string, now time.Time) time.Time {
+	if seconds, err := strconv.ParseUint(value, 10, 32); err == nil {
+		return now.Add(time.Duration(seconds) * time.Second)
 	}
-	r.usage[authIndex] = usageEntry{quota: quota, ok: ok, at: time.Now()}
-	r.usageMu.Unlock()
-	return quota, ok
+	stamp, _ := http.ParseTime(value)
+	return stamp
 }

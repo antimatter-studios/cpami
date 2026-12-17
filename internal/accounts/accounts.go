@@ -263,8 +263,7 @@ type Registry struct {
 	SessionFile string
 
 	// AskProviders makes a read ask the provider's own usage endpoint through
-	// the gateway when the credential carries no rate-limit headers. serve sets
-	// it; a test that asserts which calls happen leaves it off.
+	// the gateway. serve sets it; a test that asserts which calls happen leaves it off.
 	AskProviders bool
 
 	// usageMu guards usage, the provider answers kept for usageTTL, so a page
