@@ -6,6 +6,22 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.13] — 2026-12-17
+
+### Added
+
+- **CPAMI keeps its own last known quota reading across restarts.** The last
+  successful provider observation per credential is written to `quota.json` beside
+  the config (`CPAMI_CACHE_FILE` overrides; 0600; quota, timestamps and the
+  credential handle, never a token). A throttled refresh (HTTP 429) or a CPAMI
+  restart now shows that reading rather than "not reported" or an older gateway
+  header.
+- **Staleness is explicit.** `freshness` gains `stale` and `failed_at`;
+  `observed_at` stays the time the value was last live and is never replaced
+  with now. The panel says under the reading: "Last known reading: the refresh
+  failed (HTTP 429). Last live 17 min ago." The account stays usable from the
+  last known quota, labelled as such.
+
 ## [0.1.12] — 2026-12-17
 
 ### Fixed
@@ -262,7 +278,8 @@ recommendation of which account to use now.
   and no user database. The Kubernetes manifest mounts the config from a Secret and
   keeps the OpenScale token on an `emptyDir`.
 
-[Unreleased]: https://github.com/antimatter-studios/cpami/compare/v0.1.12...HEAD
+[Unreleased]: https://github.com/antimatter-studios/cpami/compare/v0.1.13...HEAD
+[0.1.13]: https://github.com/antimatter-studios/cpami/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/antimatter-studios/cpami/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/antimatter-studios/cpami/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/antimatter-studios/cpami/compare/v0.1.0...v0.1.10
