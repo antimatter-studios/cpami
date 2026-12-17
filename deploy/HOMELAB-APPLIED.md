@@ -26,13 +26,16 @@ ssh -o BatchMode=yes -o IdentitiesOnly=yes -i <antimatter-studios/ssh> \
 ExecStart=/usr/local/bin/cpami serve --dashboard-url http://0.0.0.0:8100 --base-path /dashboard --secure-cookies
 Environment=CPAMI_CONFIG_FILE=/etc/cpami/config.json
 Environment=CPAMI_OPENSCALE_SESSION=/var/lib/cpami/openscale.json
-Environment=CPAMI_CACHE_FILE=/var/lib/cpami/quota.json
+Environment=HOME=/var/lib/cpami
 ```
 
-`CPAMI_CACHE_FILE` is a drop-in, `/etc/systemd/system/cpami.service.d/10-cache-file.conf`:
-`ProtectSystem=strict` leaves `/var/lib/cpami` as the only writable place, so
-the last known quota reading (`quota.json`, `0600 cpami:cpami`) sits beside the
-OpenScale sign-in there, not beside the read-only config at `/etc/cpami/`.
+`HOME` is a drop-in, `/etc/systemd/system/cpami.service.d/10-home.conf`, with
+`usermod -d /var/lib/cpami cpami` (`/var/lib/cpami` is owned by `cpami`, and
+`ProtectSystem=strict` leaves it the only writable place; the passwd home was
+`/nonexistent`). The last known quota reading is therefore the XDG cache path a
+user's is, `~/.cache/cpami/quota.json` = `/var/lib/cpami/.cache/cpami/quota.json`
+(`0600 cpami:cpami`). The OpenScale sign-in keeps its explicit
+`CPAMI_OPENSCALE_SESSION` there.
 
 - `/etc/cpami/config.json` is `0600 cpami:cpami` and holds the gateway's
   management key and `gateway-url`, which is the gateway's in-cluster ClusterIP

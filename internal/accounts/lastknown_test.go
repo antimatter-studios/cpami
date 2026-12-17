@@ -113,3 +113,29 @@ func TestLastKnownSurvivesThrottleAndRestart(t *testing.T) {
 		t.Errorf("observed_at = %q, is older than %q", a3.Quota.Window.ObservedAt, live)
 	}
 }
+
+// LastKnownPath is an XDG cache path, not a path in the OS tree: the default is
+// ~/.cache/cpami/quota.json (LOCALAPPDATA on Windows), XDG_CACHE_HOME moves
+// it, CPAMI_CACHE_FILE overrides both, and no home means nothing is kept.
+func TestLastKnownPathIsXDG(t *testing.T) {
+	env := func(m map[string]string) func(string) string {
+		return func(k string) string { return m[k] }
+	}
+	cases := []struct {
+		name string
+		goos string
+		env  map[string]string
+		want string
+	}{
+		{"home", "linux", map[string]string{"HOME": "/home/a"}, "/home/a/.cache/cpami/quota.json"},
+		{"xdg cache", "linux", map[string]string{"HOME": "/home/a", "XDG_CACHE_HOME": "/c"}, "/c/cpami/quota.json"},
+		{"override", "linux", map[string]string{"HOME": "/home/a", "CPAMI_CACHE_FILE": "/x/q.json"}, "/x/q.json"},
+		{"windows", "windows", map[string]string{"USERPROFILE": `C:\Users\a`, "LOCALAPPDATA": `C:\Users\a\AppData\Local`}, filepath.Join(`C:\Users\a\AppData\Local`, "cpami", "quota.json")},
+		{"no home", "linux", map[string]string{}, ""},
+	}
+	for _, c := range cases {
+		if got := LastKnownPath(env(c.env), c.goos); got != c.want {
+			t.Errorf("%s: LastKnownPath = %q, want %q", c.name, got, c.want)
+		}
+	}
+}

@@ -74,9 +74,10 @@ spec:
             # is lost with the pod, which costs one approval; use a PVC to keep it.
             - name: CPAMI_OPENSCALE_SESSION
               value: /state/openscale.json
-            # The last known quota reading, on the same one writable volume.
-            - name: CPAMI_CACHE_FILE
-              value: /state/quota.json
+            # The last known quota reading is ~/.cache/cpami/quota.json, so the
+            # home the binary sees is the one writable volume.
+            - name: HOME
+              value: /state
           readinessProbe:
             httpGet:
               path: /healthz

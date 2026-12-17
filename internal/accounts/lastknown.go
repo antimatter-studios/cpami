@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"time"
-
-	"cpami/internal/config"
 )
 
 // The provider's usage endpoint is the only place a subscription's real quota
@@ -20,17 +18,40 @@ const lastKnownFileName = "quota.json"
 const lastKnownVersion = 1
 
 // LastKnownPath is where CPAMI keeps the last good observation per credential:
-// CPAMI_CACHE_FILE when set, else quota.json beside the config file. Empty when
-// there is no config file to sit beside, and then nothing is kept.
+// $XDG_CACHE_HOME/cpami/quota.json, else ~/.cache/cpami/quota.json, or
+// %LOCALAPPDATA%\cpami\quota.json on Windows. CPAMI_CACHE_FILE names another
+// path. Empty when there is no home directory to put it in, and then nothing is
+// kept. It is derived data, so it sits in the cache directory, not in the OS
+// tree and not beside the config file.
 func LastKnownPath(getenv func(string) string, goos string) string {
 	if p := getenv("CPAMI_CACHE_FILE"); p != "" {
 		return p
 	}
-	cfg := config.DefaultPath(getenv, goos)
-	if cfg == "" {
+	if base := getenv("XDG_CACHE_HOME"); base != "" {
+		return filepath.Join(base, "cpami", lastKnownFileName)
+	}
+	if home := cacheHome(getenv, goos); home != "" {
+		return filepath.Join(home, "cpami", lastKnownFileName)
+	}
+	return ""
+}
+
+// cacheHome is the user's cache root: LOCALAPPDATA on Windows, else HOME with
+// .cache below it, the XDG default.
+func cacheHome(getenv func(string) string, goos string) string {
+	if goos == "windows" {
+		if base := getenv("LOCALAPPDATA"); base != "" {
+			return base
+		}
+		if home := getenv("USERPROFILE"); home != "" {
+			return filepath.Join(home, ".cache")
+		}
 		return ""
 	}
-	return filepath.Join(filepath.Dir(cfg), lastKnownFileName)
+	if home := getenv("HOME"); home != "" {
+		return filepath.Join(home, ".cache")
+	}
+	return ""
 }
 
 // lastKnown is the file: per gateway credential handle, the last observation
