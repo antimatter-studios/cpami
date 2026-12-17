@@ -6,6 +6,12 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.12] — 2026-12-17
+
+### Fixed
+
+- A failed quota refresh preserves the latest observation and reports the failure. Concurrent reads share a provider request, and throttled reads respect the provider's retry time.
+
 ## [0.1.11] — 2026-12-16
 
 ### Changed
@@ -256,7 +262,8 @@ recommendation of which account to use now.
   and no user database. The Kubernetes manifest mounts the config from a Secret and
   keeps the OpenScale token on an `emptyDir`.
 
-[Unreleased]: https://github.com/antimatter-studios/cpami/compare/v0.1.11...HEAD
+[Unreleased]: https://github.com/antimatter-studios/cpami/compare/v0.1.12...HEAD
+[0.1.12]: https://github.com/antimatter-studios/cpami/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/antimatter-studios/cpami/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/antimatter-studios/cpami/compare/v0.1.0...v0.1.10
 [0.1.0]: https://github.com/antimatter-studios/cpami/releases/tag/v0.1.0
