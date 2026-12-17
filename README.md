@@ -296,6 +296,24 @@ file means "not signed in", not an error. The container root is read-only, so a
 pod needs `CPAMI_OPENSCALE_SESSION` on a volume it can write to, or it cannot keep
 a sign-in.
 
+## Last known quota and staleness
+
+When the provider's usage endpoint fails (HTTP 429, a timeout, an answer that is
+not usage), CPAMI keeps the last successful observation for that credential
+instead of dropping to an older gateway header or to "not reported". The last
+good observation per credential is kept in `quota.json` beside the config, or at
+`CPAMI_CACHE_FILE` (environment only) — `0600`, replaced atomically, quota
+figures, timestamps and the credential handle only, never a token — so it
+survives a restart and a throttle.
+
+`freshness.observed_at` is when the value was last live and is never replaced
+with now on a failed refresh. `freshness.stale` is `true` while the last refresh
+failed, with `freshness.failed_at` and `freshness.last_error`; the panel says
+"Last known reading: the refresh failed (…). Last live …" and the account stays
+usable from the last known quota, labelled as such. All three are additive: a
+gateway header that is newer than the last known observation is still used, and
+a reader that ignores the two new fields sees the same `observed_at` as before.
+
 ## Next
 
 `cpami next` and `GET /api/pick` (also `GET /api/next`) say which account to use
