@@ -301,10 +301,13 @@ a sign-in.
 When the provider's usage endpoint fails (HTTP 429, a timeout, an answer that is
 not usage), CPAMI keeps the last successful observation for that credential
 instead of dropping to an older gateway header or to "not reported". The last
-good observation per credential is kept in `quota.json` beside the config, or at
-`CPAMI_CACHE_FILE` (environment only) — `0600`, replaced atomically, quota
-figures, timestamps and the credential handle only, never a token — so it
-survives a restart and a throttle.
+good observation per credential is kept in `$XDG_CACHE_HOME/cpami/quota.json`,
+else `~/.cache/cpami/quota.json` (`%LOCALAPPDATA%\cpami\quota.json` on
+Windows); `CPAMI_CACHE_FILE` (environment only) names another path. It is
+derived data, so it lives in the XDG cache directory, not in the OS tree or
+beside the config file — `0600`, replaced atomically, quota figures, timestamps
+and the credential handle only, never a token — so it survives a restart and a
+throttle.
 
 `freshness.observed_at` is when the value was last live and is never replaced
 with now on a failed refresh. `freshness.stale` is `true` while the last refresh
