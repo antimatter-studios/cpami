@@ -6,6 +6,27 @@ and the versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [Unreleased]
 
+## [0.1.15] — 2026-12-26
+
+### Added
+
+- **A declarative routing policy for `cpami next`.** `routing-policy.json`
+  beside the config (or `--policy` / `CPAMI_ROUTING_POLICY`) chooses by
+  workload with allow/deny/prefer providers, a paid-provider cost guard,
+  pinned/excluded accounts, quota or priority ranking and a stated reason.
+  The default keeps OpenCode on OpenScale's free `openscale/deepseek-v4.1-flash`
+  plan and skips paid OpenRouter unless `allow_paid` is true or `--allow-paid`
+  is passed.
+- **Every pick can explain itself.** `cpami next --explain` returns the
+  decision and each candidate's eligibility or rejection reason;
+  `GET /api/next?explain=true` is the HTTP form. `cpami policy
+  show|path|validate` and `GET/PUT /api/policy` inspect and validate the
+  policy.
+- **Native routing strategy from the CLI.** `cpami routing show|set STRATEGY`
+  reads or writes CLIProxyAPI's `routing.strategy` (`fill-first`,
+  `round-robin`, `weighted-round-robin`); session affinity stays gateway
+  config.
+
 ## [0.1.14] — 2026-12-17
 
 ### Fixed
@@ -289,7 +310,8 @@ recommendation of which account to use now.
   and no user database. The Kubernetes manifest mounts the config from a Secret and
   keeps the OpenScale token on an `emptyDir`.
 
-[Unreleased]: https://github.com/antimatter-studios/cpami/compare/v0.1.14...HEAD
+[Unreleased]: https://github.com/antimatter-studios/cpami/compare/v0.1.15...HEAD
+[0.1.15]: https://github.com/antimatter-studios/cpami/compare/v0.1.14...v0.1.15
 [0.1.14]: https://github.com/antimatter-studios/cpami/compare/v0.1.13...v0.1.14
 [0.1.13]: https://github.com/antimatter-studios/cpami/compare/v0.1.12...v0.1.13
 [0.1.12]: https://github.com/antimatter-studios/cpami/compare/v0.1.11...v0.1.12
