@@ -58,7 +58,7 @@ func TestRankByQuotaLeft(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		rng.Shuffle(len(accs), func(i, j int) { accs[i], accs[j] = accs[j], accs[i] })
 		got := append([]Account(nil), accs...)
-		rank(got, false)
+		rankWithPolicy(got, RouteRule{Rank: "quota"})
 		if idsOf(got) != want {
 			t.Fatalf("input %s\n got %s\nwant %s", idsOf(accs), idsOf(got), want)
 		}
@@ -75,7 +75,7 @@ func TestRankOpencodePrefersThePlan(t *testing.T) {
 		cred("openrouter:account-2", 1, 20), // 0.05
 		plan("openscale:b", h(0.50)),        // 0.50
 	}
-	rank(accs, true)
+	rankWithPolicy(accs, DefaultRoutePolicy().Rules["opencode"])
 	if got, want := idsOf(accs), "openscale:b openscale:account openrouter:account openrouter:account-2"; got != want {
 		t.Errorf("opencode order\n got %s\nwant %s", got, want)
 	}
@@ -106,13 +106,24 @@ func TestNext(t *testing.T) {
 	if a, err := next(Filter{Provider: "openrouter"}, ""); err != nil || a.ID != "openrouter:account" {
 		t.Errorf("openrouter = %q, %v", a.ID, err)
 	}
-	// opencode is OpenScale first, then OpenRouter, even though OpenScale has less left than it could.
+	// opencode uses OpenScale's free plan; paid OpenRouter is skipped unless
+	// the policy explicitly allows it.
 	if a, err := next(Filter{Type: "opencode"}, ""); err != nil || a.ID != "openscale:account" {
 		t.Errorf("opencode = %q, %v; want the free plan", a.ID, err)
 	}
 	srv.Set(func(s *accountstest.State) { s.PlanCovered = false })
-	if a, err := next(Filter{Type: "opencode"}, ""); err != nil || a.ID != "openrouter:account" {
-		t.Errorf("opencode with the plan closed = %q, %v; want the balance", a.ID, err)
+	if _, err := next(Filter{Type: "opencode"}, ""); !errors.Is(err, ErrNoAccount) {
+		t.Errorf("opencode with the plan closed: err = %v, want ErrNoAccount (paid OpenRouter skipped)", err)
+	}
+	// The cost guard can be lifted for one call, or by the policy.
+	dec, _, err := r.Decide(ctx, Filter{Type: "opencode"}, "", NextOptions{AllowPaid: boolPtr(true)})
+	if err != nil || dec.Selected == nil || dec.Selected.ID != "openrouter:account" {
+		t.Errorf("opencode with allow-paid = %+v, %v; want the balance", dec.Selected, err)
+	}
+	// The decision explains why OpenRouter was skipped by default.
+	dec, _, err = r.Decide(ctx, Filter{Type: "opencode"}, "", NextOptions{})
+	if !errors.Is(err, ErrNoAccount) || !strings.Contains(dec.Why, "allow_paid is false") {
+		t.Errorf("default opencode decision = %q, %v; want the cost guard reason", dec.Why, err)
 	}
 	srv.Set(func(s *accountstest.State) { s.TotalUsage = s.TotalCredits })
 	if _, err := next(Filter{Type: "opencode"}, ""); !errors.Is(err, ErrNoAccount) {

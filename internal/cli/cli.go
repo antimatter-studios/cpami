@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -47,11 +48,16 @@ commands:
   account refresh <id>                             refresh its token; prints {"status":"ok"}
   account delete <id> --confirm <id>               remove its credential file; --confirm must be
                                                    the id, exactly (exit 2 if not)
-  next     [--type NAME] [--provider NAME] [--account ID] [--lines] [--json]
+  next     [--type NAME] [--provider NAME] [--account ID] [--allow-paid]
+           [--policy FILE] [--explain] [--lines] [--json]
                                                    the account to use now: its id (--lines a
-                                                   one-line summary, --json the account);
+                                                   one-line summary, --json the account;
+                                                   --explain the decision and every reason);
                                                    records nothing; exit 3 if none is usable
                                                    (pick is an alias)
+  routing  show | set STRATEGY                 the gateway's native routing strategy:
+                                                   fill-first, round-robin or
+                                                   weighted-round-robin
   usage    [--account ID] [--machine NAME] [--lines]
                                                    per client key requests and tokens, as
                                                    {as_of, reported, accounts[]}; --lines
@@ -131,6 +137,8 @@ func Run(args []string, stdout, stderr io.Writer, getenv func(string) string) in
 		return r.offer(fmt.Sprintf("%q is not an account subcommand. Use one of:", args[1]), accountCommands)
 	case "next", "pick": // pick is the old name
 		return r.next(args[1:])
+	case "routing":
+		return r.routingCmd(args[1:])
 	case "usage":
 		return r.usageCmd(args[1:])
 	case "health":
@@ -321,6 +329,9 @@ func (r *runner) next(args []string) int {
 	typ := fs.String("type", "", "only this provider (claude, codex, openrouter, openscale; opencode is openscale then openrouter)")
 	provider := fs.String("provider", "", "only this provider; same as -type")
 	account := fs.String("account", "", "use this account id, whatever the ranking says")
+	allowPaid := fs.Bool("allow-paid", false, "permit a policy's paid providers (for example OpenRouter) for this pick")
+	policyFile := fs.String("policy", "", "routing policy JSON file (default CPAMI_ROUTING_POLICY, else routing-policy.json beside the config)")
+	explain := fs.Bool("explain", false, "print the decision as JSON with the criterion that selected or rejected each account")
 	lines := fs.Bool("lines", false, "print a one-line summary instead of the id")
 	asJSON := fs.Bool("json", false, "print the account as JSON instead of the id")
 	pos, code, done := r.parse(fs, args)
@@ -330,14 +341,23 @@ func (r *runner) next(args []string) int {
 	if len(pos) > 0 {
 		return r.usageErr("next takes no arguments, got %q", pos[0])
 	}
-	if *lines && *asJSON {
-		return r.usageErr("next: --lines and --json cannot be used together")
+	if *lines && (*asJSON || *explain) {
+		return r.usageErr("next: --lines cannot be used with --json or --explain")
 	}
 	if code, ok := r.checkType("type", *typ); !ok {
 		return code
 	}
 	if code, ok := r.checkType("provider", *provider); !ok {
 		return code
+	}
+	policy, err := accounts.LoadRoutePolicy(accounts.PolicyPath(*policyFile, c.config, r.getenv, r.goos))
+	if err != nil {
+		return r.fail("%v", err)
+	}
+	opts := accounts.NextOptions{Policy: &policy}
+	if *allowPaid {
+		t := true
+		opts.AllowPaid = &t
 	}
 	filter := accounts.Filter{Type: *typ, Provider: *provider}
 	reg, err := r.registry(c)
@@ -346,11 +366,14 @@ func (r *runner) next(args []string) int {
 	}
 	cx, cancel := ctx()
 	defer cancel()
-	a, snap, err := reg.Next(cx, filter, *account)
+	dec, snap, err := reg.Decide(cx, filter, *account, opts)
 	switch {
 	case err == nil:
+		a := *dec.Selected
 		switch {
 		case c.quiet:
+		case *explain:
+			r.emit(c, dec)
 		case *asJSON:
 			r.emit(c, a)
 		case *lines:
@@ -364,20 +387,58 @@ func (r *runner) next(args []string) int {
 			fmt.Fprintf(r.err, "cpami: no account %q in the list\n", *account)
 			return ExitNone
 		}
-		// Show why: every account the filter allows, with its status and reason.
+		// Show why: the policy decision names every skipped account and the
+		// criterion that skipped it (for example OpenRouter being paid).
 		why := snap.Select(false, filter)
-		if *asJSON {
+		if *explain {
+			r.emit(c, dec)
+		} else if *asJSON {
 			r.emit(c, why)
 		}
 		fmt.Fprintf(r.err, "cpami: %v\n", err)
-		if !c.quiet {
-			for _, x := range why.Accounts {
-				fmt.Fprintf(r.err, "  %s\n", summary(x))
+		if !*explain {
+			if note := policyNote(dec); note != "" {
+				fmt.Fprintf(r.err, "cpami: %s\n", note)
+			}
+			if !c.quiet {
+				for _, x := range why.Accounts {
+					fmt.Fprintf(r.err, "  %s\n", summary(x))
+				}
 			}
 		}
 		return ExitNone
 	}
 	return r.fail("%v", err)
+}
+
+// policyNote says when the cost guard is the reason nothing was chosen, so the
+// person knows the one flag that changes the outcome.
+func policyNote(dec accounts.Decision) string {
+	paid := map[string]bool{}
+	for _, c := range dec.Candidates {
+		for _, reason := range c.Reasons {
+			if strings.Contains(reason, "allow_paid is false") && !paid[c.Provider] {
+				paid[c.Provider] = true
+			}
+		}
+	}
+	if len(paid) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(paid))
+	for name := range paid {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return strings.Join(names, ", ") + " is paid and allow_paid is false for " + workloadName(dec.Workload) +
+		"; pass --allow-paid to permit it or set allow_paid in the routing policy"
+}
+
+func workloadName(w string) string {
+	if w == "" {
+		return "this pick"
+	}
+	return w
 }
 
 // summary is the one line `next -lines` prints: the id, the status and what is

@@ -17,17 +17,26 @@ type choice struct{ value, about string }
 
 var commands = []choice{
 	{"account", "the accounts: list, quota, disable, enable, refresh, delete"},
-	{"next", "the account to use now (pick is the same)"},
+	{"next", "the account to use now, and why (pick is the same)"},
+	{"routing", "the gateway's native dispatch strategy: show or set"},
 	{"usage", "requests per client key and per account, from the usage plugin"},
 	{"health", "check the gateway URL and management key"},
-	{"policy", "a filter's effect: check one model against allow and deny"},
+	{"policy", "routing policy show/path/validate, and a model filter's effect"},
 	{"config", "the local config file: path, get, set, unset, list"},
 	{"serve", "run the dashboard and HTTP API"},
 	{"help", "every command and option"},
 }
 
 var policyCommands = []choice{
+	{"show", "the effective routing policy, as JSON"},
+	{"path", "where the routing policy file lives"},
+	{"validate", "check a routing policy file without using it"},
 	{"check", "whether one model may be used, and the rule that decided it"},
+}
+
+var routingCommands = []choice{
+	{"show", "the gateway's routing strategy and allowed values"},
+	{"set", "set fill-first, round-robin or weighted-round-robin"},
 }
 
 var accountCommands = []choice{
@@ -53,7 +62,7 @@ var providerTypes = []choice{
 	{"codex", "Codex (ChatGPT) subscriptions"},
 	{"openrouter", "OpenRouter"},
 	{"openscale", "OpenScale"},
-	{"opencode", "OpenScale first, then OpenRouter"},
+	{"opencode", "routing policy: OpenScale first, paid OpenRouter only when allowed"},
 }
 
 // offer prints why the command stopped and the values it would take, aligned,
