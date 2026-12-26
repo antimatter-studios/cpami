@@ -3,20 +3,7 @@ package accounts
 import (
 	"context"
 	"errors"
-	"sort"
 )
-
-// providerRank orders the two OpenScale/OpenRouter accounts for an agent-type
-// request: the free plan before the metered balance.
-func providerRank(provider string) int {
-	switch provider {
-	case "openscale":
-		return 0
-	case "openrouter":
-		return 1
-	}
-	return 2
-}
 
 // ErrNoAccount means no account can be recommended: every one is out of quota,
 // or an account asked for by name is not in the list.
@@ -59,53 +46,14 @@ func (f Filter) match(a Account) bool {
 // The snapshot is the read the answer came from, returned even with an error so
 // a caller that finds nothing can show why without a second round of calls.
 func (r *Registry) Next(ctx context.Context, filter Filter, override string) (Account, Snapshot, error) {
-	snap, err := r.List(ctx)
+	dec, snap, err := r.Decide(ctx, filter, override, NextOptions{})
 	if err != nil {
 		return Account{}, snap, err
 	}
-	if override != "" {
-		for _, a := range snap.Accounts {
-			if a.ID == override {
-				return a, snap, nil
-			}
-		}
+	if dec.Selected == nil {
 		return Account{}, snap, ErrNoAccount
 	}
-	var eligible []Account
-	for _, a := range snap.Eligible() {
-		if filter.match(a) {
-			eligible = append(eligible, a)
-		}
-	}
-	if len(eligible) == 0 {
-		return Account{}, snap, ErrNoAccount
-	}
-	// The group filter is a preference order before it is a ranking: one call
-	// picks the free plan before the metered balance.
-	rank(eligible, firstNonEmpty(filter.Type, filter.Provider) == "opencode")
-	return eligible[0], snap, nil
-}
-
-// rank sorts accounts in place, best first: the most quota left, then the larger
-// balance, then the lower id, so the order never depends on the input order.
-// With byProvider, OpenScale comes before OpenRouter before anything else, and
-// the quota left only orders accounts of the same provider.
-func rank(accs []Account, byProvider bool) {
-	sort.Slice(accs, func(i, j int) bool {
-		a, b := accs[i], accs[j]
-		if byProvider {
-			if ra, rb := providerRank(a.Provider), providerRank(b.Provider); ra != rb {
-				return ra < rb
-			}
-		}
-		if la, lb := left(a), left(b); la != lb {
-			return la > lb
-		}
-		if ca, cb := balance(a), balance(b); ca != cb {
-			return ca > cb
-		}
-		return a.ID < b.ID
-	})
+	return *dec.Selected, snap, nil
 }
 
 // left is the share of an account's quota still available, 0..1, so a window, a

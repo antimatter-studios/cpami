@@ -22,6 +22,8 @@ import (
 	"html/template"
 	"math"
 	"net/http"
+	"os"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -55,6 +57,10 @@ type Web struct {
 	// route is written once, unprefixed, and the pages carry the prefix back, so
 	// a mount needs no rewrite at the proxy and no second copy of each route.
 	base string
+
+	// getenv and goos locate the routing policy file the same way the CLI does.
+	getenv func(string) string
+	goos   string
 }
 
 // SecureCookies marks the session cookie Secure regardless of the transport. A
@@ -174,6 +180,8 @@ func New(reg *accounts.Registry) *Web {
 		limit:  newLimiter(loginLimit, loginWindow),
 		auth:   &reauth.Client{GatewayURL: reg.GatewayURL, Key: reg.GatewayKey},
 		signin: accounts.NewLogin(reg),
+		getenv: os.Getenv,
+		goos:   runtime.GOOS,
 	}
 	w.tpl = template.Must(template.New("").Funcs(template.FuncMap{
 		// segments turns a percentage into a fixed-width ruler, so a bar
@@ -340,6 +348,8 @@ func (w *Web) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		w.settings(rw, r)
 	case r.URL.Path == "/api/routing":
 		w.routing(rw, r)
+	case r.URL.Path == "/api/policy":
+		w.routePolicy(rw, r)
 	case r.URL.Path == "/api/usage":
 		w.usage(rw, r)
 	case r.URL.Path == "/api/pulse":
@@ -497,7 +507,29 @@ func (w *Web) pulse(rw http.ResponseWriter, r *http.Request) {
 func (w *Web) next(rw http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	filter := accounts.Filter{Type: q.Get("type"), Provider: q.Get("provider")}
-	a, _, err := w.reg.Next(r.Context(), filter, q.Get("account"))
+	policy, err := accounts.LoadRoutePolicy(accounts.PolicyPath(q.Get("policy"), "", w.getenv, w.goos))
+	if err != nil {
+		writeJSON(rw, http.StatusBadGateway, map[string]string{"error": safeText(err)})
+		return
+	}
+	opts := accounts.NextOptions{Policy: &policy}
+	if q.Get("allow_paid") == "true" || q.Get("allow_paid") == "1" {
+		t := true
+		opts.AllowPaid = &t
+	}
+	dec, _, err := w.reg.Decide(r.Context(), filter, q.Get("account"), opts)
+	if q.Get("explain") == "true" || q.Get("explain") == "1" {
+		if err != nil && !errors.Is(err, accounts.ErrNoAccount) {
+			writeJSON(rw, http.StatusBadGateway, map[string]string{"error": safeText(err)})
+			return
+		}
+		status := http.StatusOK
+		if errors.Is(err, accounts.ErrNoAccount) {
+			status = http.StatusConflict
+		}
+		writeJSON(rw, status, dec)
+		return
+	}
 	if err != nil {
 		status := http.StatusBadGateway
 		if errors.Is(err, accounts.ErrNoAccount) {
@@ -506,7 +538,7 @@ func (w *Web) next(rw http.ResponseWriter, r *http.Request) {
 		writeJSON(rw, status, map[string]string{"error": safeText(err)})
 		return
 	}
-	writeJSON(rw, http.StatusOK, a)
+	writeJSON(rw, http.StatusOK, *dec.Selected)
 }
 
 // writeJSON is the one place CPAMI writes JSON. Every value passed here is a typed

@@ -317,43 +317,68 @@ usable from the last known quota, labelled as such. All three are additive: a
 gateway header that is newer than the last known observation is still used, and
 a reader that ignores the two new fields sees the same `observed_at` as before.
 
-## Next
+## Next and the routing policy
 
 `cpami next` and `GET /api/pick` (also `GET /api/next`) say which account to use
-now. They read every account, keep the usable ones that pass the filter, and rank
-them by the quota left. They record nothing, so the same quota gives the same
-answer, however often it is asked and from where.
+now, and why. They read every account, keep the usable ones that pass the filter,
+then evaluate the declarative routing policy. They record nothing, so the same
+quota and policy give the same answer, however often it is asked and from where.
 
-The ranking, best first:
+The policy is JSON, inspectable, editable and validated, at
+`routing-policy.json` beside the config file (`~/.config/cpami/routing-policy.json`
+by default; `--policy FILE` or `CPAMI_ROUTING_POLICY` names another path). A
+missing file uses the built-in default. The default makes OpenCode prefer
+OpenScale's free `openscale/deepseek-v4.1-flash` plan and skip paid OpenRouter
+unless a rule sets `allow_paid` or a caller passes `--allow-paid`; Claude and
+Codex choose the usable account with the most remaining quota.
 
-1. The most quota left. A window by its lowest used percentage, a plan by its
-   highest rate headroom (one the provider does not report counts as full), and
-   credits by the share of the balance left. A window, a plan and a balance are
-   compared by that share, so they can be ranked against each other.
-2. The larger remaining balance, when two credits accounts have the same share.
-3. The lower account id, so the same list always gives the same answer.
+Each rule keyed by workload (`opencode`, `claude`, `codex`, ...) or `default` can
+set:
 
-For `--type opencode` the order is OpenScale, then OpenRouter (the free plan before
-the metered balance), and the quota left only orders accounts of the same provider.
+- `allow_providers` / `deny_providers` / `prefer_providers` — narrow, remove or
+  order providers (deny wins);
+- `paid_providers` and `allow_paid` — the cost guard: a paid provider is rejected
+  with `provider openrouter is paid and allow_paid is false` unless allowed;
+- `pin` and `exclude_accounts` — choose one account or remove accounts;
+- `rank` — `quota` (most remaining quota, the default) or `priority`;
+- `model` and `reason` — the model the workload should use and the human-readable
+  rationale carried into every decision.
 
 ```sh
-cpami next                         # the id of the best account: claude:alice@example.com
-cpami next --type claude            # only claude accounts (--provider is the same)
-cpami next --type opencode          # OpenScale, else OpenRouter
-cpami next --account openscale:account   # that account, whatever the ranking says
-cpami next --lines                  # one line: id, status, what is left, why not usable
-cpami next --json                   # the account as JSON, the same object as /api/accounts/{id}
+cpami policy show                       # print the effective policy JSON
+cpami policy path                       # where the local policy file lives
+cpami policy validate FILE              # validate a policy before using it
+cpami next --type opencode --explain    # decision JSON: chosen account, why, and every candidate's criteria
+cpami next --type opencode --allow-paid # permit the paid provider for this one pick
+cpami next --type claude                # only claude accounts
+cpami next --lines / --json             # summary line / account JSON
+cpami next --account openscale:account  # explicit override, whatever the policy says
 ```
 
-`--account` (or `?account=` over HTTP) is an override: the account is returned when
-it is in the list, usable or not, so the caller can see why it is not, and the
-filter does not apply. An id that is not in the list is the same answer as nothing
-usable. `pick` is an alias of `next`.
+The ranking within the policy's preferred providers, best first: most quota left
+(a window by lowest used percentage, a plan by rate headroom, credits by share of
+balance), larger remaining balance, lower account id. `GET /api/policy` reads the
+policy and `PUT /api/policy` validates and saves it; `GET /api/next?explain=true`
+returns the decision rather than only the account. `--account` / `?account=`
+overrides policy and filter for that call. `pick` is an alias of `next`.
 
 When nothing is usable `cpami next` exits `3` with nothing on stdout, so
 `$(cpami next)` is empty, and writes `no usable account` to stderr with a line for
-each account the filter allows and why it cannot take work (`--json` also prints
-those accounts on stdout). Over HTTP it is `409 {"error":"no usable account"}`.
+each account the filter allows and why it cannot take work; when the cost guard
+is the reason it names `--allow-paid` and the policy field. Over HTTP it is
+`409 {"error":"no usable account"}` (or the decision JSON with `?explain=true`).
+
+### Native gateway load balancing
+
+`next` is a recommendation for callers such as `chore global.agents.next`; it
+does not dispatch requests. The actual request-level spreading and stickiness
+are CLIProxyAPI's own: `routing.strategy` (`fill-first`, `round-robin`,
+`weighted-round-robin`) and `routing.session-affinity` (sticky sessions, TTL,
+rebind policy). CPAMI exposes the strategy natively without editing config:
+the Accounts page's Routing select, `GET/PATCH /api/routing`, and
+`cpami routing show|set STRATEGY`. Session affinity and per-credential weights
+live in the gateway config (`routing.session-affinity`, `weight` on a
+credential), managed by the homelab pipeline; CPAMI never rewrites that file.
 
 ## Writes
 

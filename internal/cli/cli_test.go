@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -337,16 +339,60 @@ func TestNext(t *testing.T) {
 	}
 }
 
-// opencode is the free plan before the metered balance.
-func TestNextOpencodeFallsBackToTheBalance(t *testing.T) {
+// opencode is the free plan before the metered balance, and does not spend
+// OpenRouter credits unless the policy (or --allow-paid) permits it.
+func TestNextOpencodeCostGuard(t *testing.T) {
 	h := newHarness(t)
 	h.srv.Set(func(s *accountstest.State) { s.PlanCovered = false })
-	if code, out, _ := h.run("next", "-type", "opencode"); code != ExitOK || out != "openrouter:account\n" {
-		t.Errorf("plan closed: exit %d, %q; want the balance", code, out)
+	code, out, errb := h.run("next", "-type", "opencode")
+	if code != ExitNone || out != "" || !strings.Contains(errb, "allow_paid is false") || !strings.Contains(errb, "openrouter") {
+		t.Errorf("plan closed: exit %d, stdout %q, stderr %q; want cost guard reason", code, out, errb)
+	}
+	if code, out, _ = h.run("next", "-type", "opencode", "-allow-paid"); code != ExitOK || out != "openrouter:account\n" {
+		t.Errorf("--allow-paid with plan closed: exit %d, %q; want the balance", code, out)
 	}
 	h.srv.Set(func(s *accountstest.State) { s.TotalUsage = s.TotalCredits })
 	if code, out, errb := h.run("next", "-type", "opencode"); code != ExitNone || out != "" || !strings.Contains(errb, "no usable account") {
 		t.Errorf("both closed: exit %d, stdout %q, stderr %q", code, out, errb)
+	}
+}
+
+// Different policies select differently, and --explain names every criterion.
+func TestNextRoutingPolicyAndExplain(t *testing.T) {
+	h := newHarness(t)
+	policy := filepath.Join(t.TempDir(), "policy.json")
+	body := `{
+  "version": 1,
+  "default": {"rank": "quota", "paid_providers": ["openrouter"], "allow_paid": true},
+  "rules": {
+    "opencode": {"prefer_providers": ["openscale"], "paid_providers": ["openrouter"], "allow_paid": true,
+                 "reason": "allow the paid fallback for this test"}
+  }
+}`
+	if err := os.WriteFile(policy, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h.srv.Set(func(s *accountstest.State) { s.PlanCovered = false })
+	code, out, errb := h.run("next", "-type", "opencode", "-policy", policy)
+	if code != ExitOK || out != "openrouter:account\n" {
+		t.Errorf("policy allowing paid: exit %d, out %q, err %q", code, out, errb)
+	}
+	code, out, errb = h.run("next", "-type", "opencode", "-explain")
+	if code != ExitNone || !strings.Contains(out, `"workload": "opencode"`) || !strings.Contains(out, "allow_paid is false") {
+		t.Errorf("explain: exit %d, out %q, err %q", code, out, errb)
+	}
+	if code, out, _ = h.run("policy", "show", "-policy", policy); code != ExitOK || !strings.Contains(out, "allow the paid fallback") {
+		t.Errorf("policy show: exit %d, %q", code, out)
+	}
+	if code, _, errb = h.run("policy", "validate", policy); code != ExitOK || !strings.Contains(errb, "") {
+		t.Errorf("policy validate: exit %d, %q", code, errb)
+	}
+	broken := filepath.Join(t.TempDir(), "broken.json")
+	if err := os.WriteFile(broken, []byte(`{"version":2}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errb = h.run("policy", "validate", broken); code != ExitFail || !strings.Contains(errb, "version") {
+		t.Errorf("invalid policy validate: exit %d, %q", code, errb)
 	}
 }
 
